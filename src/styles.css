@@ -1578,3 +1578,40 @@ button.rec-row[aria-expanded="true"] { background: #FFF6E8; box-shadow: inset 3p
 .attn-reopen { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .attn-reopen input { flex: 1 1 14rem; min-width: 0; }
 .attn-inbc { margin-top: 0.25rem; }
+
+/* Back to where you came from (every page but a section's main tab) */
+.backbar { display: inline-flex; align-items: center; gap: 0.25rem; margin: 0 0 0.5rem; font-size: 0.875rem; font-weight: 700; text-decoration: none; }
+.backbar:hover { text-decoration: underline; }
+@media print { .backbar { display: none; } }
+.btn-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+
+/* AR follow-up → Weekly review */
+.rv-page .page-head { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: space-between; align-items: flex-start; }
+.rv-downloads { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.rv-weekbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 0.5rem 0 1rem; }
+.rv-weekbar select { min-width: 13rem; }
+.rv-status { flex: 1 1 18rem; color: var(--muted); }
+.rv-complete-btn { margin-left: auto; }
+.rv-complete { margin: 0 0 1rem; }
+.rv-complete textarea { width: 100%; }
+.rv-summary { display: grid; gap: 1rem; margin-bottom: 1.25rem; }
+.rv-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 0.75rem; }
+.rv-tile { display: flex; flex-direction: column; gap: 0.2rem; padding: 0.9rem 1rem; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius); }
+.rv-tile strong { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.rv-tile-key { border-color: var(--navy, #1d2a5b); box-shadow: inset 4px 0 0 var(--navy, #1d2a5b); }
+.rv-compare th[scope=row] { font-weight: 500; }
+.rv-compare .rv-strong th, .rv-compare .rv-strong td.num { font-weight: 800; }
+.rv-compare td.num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rv-table td.num, .rv-weeks td.num { white-space: nowrap; }
+.rv-was { color: var(--muted); margin-top: 0.15rem; }
+.rv-close { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.25rem 0; }
+.rv-close input { flex: 1 1 16rem; min-width: 0; }
+.rv-notes { display: grid; gap: 0.75rem; padding: 0 1rem 1rem; }
+.rv-note-cust h3 { margin: 0 0 0.25rem; font-size: 1rem; }
+.rv-note-cust ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.3rem; }
+.rv-note-cust li.rv-old { color: var(--muted); }
+@media (max-width: 640px) {
+  .rv-weekbar select { min-width: 0; flex: 1 1 10rem; }
+  .rv-complete-btn { margin-left: 0; }
+  .rv-tile strong { font-size: 1.15rem; }
+}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSticky } from '../lib/sticky';
 import { Link, useOutletContext } from 'react-router-dom';
 import { rpc } from '../lib/supabase';
 import { payMethodLabel } from '../lib/followup';
@@ -11,9 +12,9 @@ export default function FollowUpNotes() {
   const [show, setShow] = useState('open');
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
-  const [q, setQ] = useState('');
-  const [who, setWho] = useState('');
-  const [lateOnly, setLateOnly] = useState(false);
+  const [q, setQ] = useSticky('q', '');
+  const [who, setWho] = useSticky('who', '');
+  const [lateOnly, setLateOnly] = useSticky('lateOnly', false);
 
   const load = useCallback(async () => {
     try { setData(await rpc('cc_ar_notes_board', { p_show: show })); setError(''); } catch (e) { setError(e.message); }

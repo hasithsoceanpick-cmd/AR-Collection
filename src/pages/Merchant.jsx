@@ -337,7 +337,6 @@ export function MerchantStatement() {
 
   return (
     <section className="wide">
-      <Link to="/merchant" className="back">Merchant statements</Link>
       <div className="page-head"><h1>Merchant statement No. {s.id}</h1></div>
       <p className="lede">As at {fmtDate(s.as_at)} · {plural(s.drafts_in, 'sale')}, {role === 'sales'
         ? `LKR ${lkr(batches.reduce((a, x) => a + Number(x.gross ?? 0), 0))} paid by customers`
@@ -582,7 +581,6 @@ export function MerchantAdd() {
 
   if (stage === 'pick' || stage === 'reading') return (
     <section className="narrow">
-      <Link to="/merchant" className="back">Merchant statements</Link>
       <div className="page-head"><h1>Add a merchant statement</h1></div>
       <p className="lede">Add the HNB merchant statement PDF, as HNB sent it: the app opens it with the statement password and reads every line exactly.
         Screenshots still work (in order, top to bottom; overlaps are counted once). Either way you check every line before saving.</p>
@@ -651,8 +649,7 @@ export function MerchantAdd() {
   return (
     <div className="split-page ms-review">
       <section className="ms-main">
-        <Link to="/merchant" className="back">Merchant statements</Link>
-        <div className="page-head"><h1>Check the statement</h1></div>
+          <div className="page-head"><h1>Check the statement</h1></div>
         <p className="lede">Compare every line with the {pdf ? 'statement' : 'screenshots'}. Each sale must have commission = {Math.round(rate * 100)}% of the amount and net = amount less commission,
           and each batch must add up to its printed total. Changing an amount fills in the commission and net.</p>
         {dropped > 0 && <p className="hint">{plural(dropped, 'row')} showed in two screenshots and {dropped === 1 ? 'was' : 'were'} counted once. Check the join between screenshots.</p>}

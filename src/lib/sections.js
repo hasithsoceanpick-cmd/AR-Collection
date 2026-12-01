@@ -38,6 +38,7 @@ export function financeSections(isAdmin = false) {
     { key: 'followup', label: 'AR follow-up', short: 'Follow-up', to: '/followup', icon: 'phone', count: ['ar_due', 'notes_due'],
       tabs: [
         { to: '/followup', label: 'Worklist', exact: true, count: ['ar_due'] },
+        { to: '/followup/review', label: 'Weekly review' },
         { to: '/followup/promises', label: 'Promises' },
         { to: '/followup/notes', label: 'Notes', count: ['notes_due'] },
         { to: '/followup/staff', label: 'Staff' },
@@ -65,8 +66,27 @@ export function salesSections() {
     { key: 'followup', label: 'AR follow-up', to: '/followup', count: ['ar_due', 'notes_due'],
       tabs: [
         { to: '/followup', label: 'Worklist', exact: true, count: ['ar_due'] },
+        { to: '/followup/review', label: 'Weekly review' },
         { to: '/followup/promises', label: 'Promises' },
         { to: '/followup/notes', label: 'Notes', count: ['notes_due'] },
+      ] },
+  ];
+}
+
+// Management: AR follow-up, read only, with the weekly review first; Customers as Sales have it.
+export function executiveSections() {
+  return [
+    { key: 'customers', label: 'Customers', to: '/customer-list',
+      tabs: [
+        { to: '/customer-list', label: 'Customers', also: ['/customer/'] },
+        { to: '/aging', label: 'Aging' },
+      ] },
+    { key: 'followup', label: 'AR follow-up', to: '/followup/review',
+      tabs: [
+        { to: '/followup/review', label: 'Weekly review' },
+        { to: '/followup', label: 'Worklist', exact: true },
+        { to: '/followup/promises', label: 'Promises' },
+        { to: '/followup/notes', label: 'Notes' },
       ] },
   ];
 }

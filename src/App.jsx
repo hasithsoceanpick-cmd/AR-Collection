@@ -39,6 +39,7 @@ import FollowUp from './pages/FollowUp';
 import FollowUpPromises from './pages/FollowUpPromises';
 import FollowUpOwners from './pages/FollowUpOwners';
 import FollowUpNotes from './pages/FollowUpNotes';
+import FollowUpReview from './pages/FollowUpReview';
 import AnOverview from './pages/analysis/AnOverview';
 import AnCustomers from './pages/analysis/AnCustomers';
 import AnCustomer from './pages/analysis/AnCustomer';
@@ -65,9 +66,10 @@ function Gate() {
         {role === 'finance' && <Route path="bc-close" element={<BcClose />} />}
         {role === 'finance' && <Route path="money-in" element={<MoneyIn />} />}
         {role === 'finance' && <Route path="settings" element={<Settings />} />}
-        {(role === 'finance' || role === 'sales') && <Route path="followup" element={<FollowUp key="main" />} />}
-        {(role === 'finance' || role === 'sales') && <Route path="followup/promises" element={<FollowUpPromises />} />}
-        {(role === 'finance' || role === 'sales') && <Route path="followup/notes" element={<FollowUpNotes />} />}
+        {['finance', 'sales', 'executive'].includes(role) && <Route path="followup" element={<FollowUp key="main" />} />}
+        {['finance', 'sales', 'executive'].includes(role) && <Route path="followup/review" element={<FollowUpReview />} />}
+        {['finance', 'sales', 'executive'].includes(role) && <Route path="followup/promises" element={<FollowUpPromises />} />}
+        {['finance', 'sales', 'executive'].includes(role) && <Route path="followup/notes" element={<FollowUpNotes />} />}
         {role === 'finance' && <Route path="followup/staff" element={<FollowUp staff key="staff" />} />}
         {role === 'finance' && <Route path="followup/owners" element={<FollowUpOwners />} />}
         {(role === 'finance' || role === 'executive') && <Route path="bc-check" element={<BcCheck />} />}

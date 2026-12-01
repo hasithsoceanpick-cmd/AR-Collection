@@ -356,7 +356,6 @@ export function CashDetail() {
   const finAct = role === 'finance' && h.status === 'received';
   return (
     <section className="wide">
-      <Link to="/cash" className="back">All cash handovers</Link>
       <div className="page-head"><h1>{chRef(h.id)}</h1><span className={`pill ${st.cls}`}>{st.label}</span></div>
       <p className="lede">Recorded by {who(h.creator)} on {fmtDateTime(h.created_at)}{h.received_at ? `; received by ${who(h.receiver)} on ${fmtDateTime(h.received_at)}` : ''}. Total LKR {lkr(h.total)}.</p>
       {error && <p className="error">{error}</p>}
@@ -465,7 +464,6 @@ export function CashReceipt() {
   return (
     <section className="receipt-page">
       <div className="no-print receipt-tools">
-        <Link to={`/cash/${h.id}`} className="back">Back to {chRef(h.id)}</Link>
         <button className="btn primary" onClick={() => window.print()}>Print or save as PDF</button>
       </div>
       <article className="receipt">

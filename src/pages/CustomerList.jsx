@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSticky } from '../lib/sticky';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { rpc } from '../lib/supabase';
 import { lkr, fmtDate, todayISO } from '../lib/format';
@@ -11,15 +12,15 @@ export default function CustomerList() {
   const nav = useNavigate();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
-  const [q, setQ] = useState('');
-  const [group, setGroup] = useState('');
+  const [q, setQ] = useSticky('q', '');
+  const [group, setGroup] = useSticky('group', '');
   const [params] = useSearchParams();
   const [only, setOnly] = useState(params.get('show') === 'noterms' ? 'noterms' : 'owing');
-  const [sort, setSort] = useState({ key: 'name', dir: 1 });
+  const [sort, setSort] = useSticky('sort', { key: 'name', dir: 1 });
   const [terms, setTerms] = useState(null);   // customer no. -> credit terms in the app (null: not installed or not loaded)
   const [busy, setBusy] = useState(false);
   const [profiles, setProfiles] = useState(null);   // customer no. -> payment method / staff (null: not installed)
-  const [method, setMethod] = useState('');
+  const [method, setMethod] = useSticky('method', '');
 
   useEffect(() => {
     rpc('cc_customer_list', { p_as_at: todayISO() }).then(setData).catch((e) => { setError(e.message); setData({ rows: [] }); });

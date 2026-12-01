@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSticky } from '../lib/sticky';
 import { Link, useOutletContext, useSearchParams } from 'react-router-dom';
 import { rpc } from '../lib/supabase';
 import { lkr, fmtDay as fmtDate } from '../lib/format';
@@ -44,11 +45,11 @@ export default function MoneyIn() {
   const focus = Number(params.get('line')) || null;
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
-  const [acc, setAcc] = useState('all');
+  const [acc, setAcc] = useSticky('acc', 'all');
   const [busy, setBusy] = useState(null);
   const [msg, setMsg] = useState('');
   const [tagging, setTagging] = useState(null);
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useSticky('all', false);
   const focusRef = useRef(null);
 
   const load = useCallback(async () => {

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { IS_DEMO, switchMode, openAnalysis, rpc } from '../lib/supabase';
 import Notifications from './Notifications';
@@ -8,7 +8,9 @@ import GlobalSearch from './GlobalSearch';
 import UploadMenu from './UploadMenu';
 import Icon from './Icon';
 import { useChatUnread } from '../lib/chat';
-import { financeSections, salesSections, sectionFor, countOf, SETTINGS_PATHS } from '../lib/sections';
+import { financeSections, salesSections, executiveSections, sectionFor, countOf, SETTINGS_PATHS } from '../lib/sections';
+import { setLabeler, trackNav, keepScroll, scrollFor } from '../lib/navstack';
+import BackLink from './BackLink';
 
 const ROLE_LABEL = { sales: 'Sales', driver: 'Driver', finance: 'Finance', executive: 'Management' };
 
@@ -19,8 +21,8 @@ export function navLinks(role, isAdmin = false) {
     { to: '/', label: 'Overview', end: true, main: true },
     { to: '/collections', label: 'Collections', main: true },
     { to: '/reports', label: 'Reports', main: true },
-    { to: '/customer-list', label: 'Customers' },
-    { to: '/aging', label: 'Customer aging' },
+    { to: '/customer-list', label: 'Customers', section: 'customers' },
+    { to: '/followup/review', label: 'AR follow-up', section: 'followup' },
     { to: '/deposits', label: 'Deposits' },
     { to: '/cash', label: 'Cash' },
     { to: '/merchant', label: 'Merchant statements' },
@@ -141,10 +143,59 @@ export default function Layout() {
   }, [counted, loadToday]);
   useEffect(() => { if (counted && Date.now() - last.current > 20000) loadToday(); }, [loc.pathname, counted, loadToday]);
 
+  // Pages visited, for Back; back on a page, it scrolls to where you were; a new page opens at the top.
+  const navType = useNavigationType();
+  useEffect(() => {
+    trackNav(loc, navType);
+    if (navType === 'POP') {
+      const y = scrollFor(loc.key);
+      const tries = [0, 120, 350, 800, 1500];
+      const timers = tries.map((ms) => setTimeout(() => { if (Math.abs(window.scrollY - y) > 4 && document.documentElement.scrollHeight >= y) window.scrollTo(0, y); }, ms));
+      return () => timers.forEach(clearTimeout);
+    }
+    if (navType === 'PUSH' && !loc.hash) window.scrollTo(0, 0);
+    return undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loc.key]);
+  useLayoutEffect(() => {
+    let f = 0;
+    const onScroll = () => { if (!f) f = requestAnimationFrame(() => { f = 0; keepScroll(loc.key, window.scrollY); }); };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => { if (f) cancelAnimationFrame(f); window.removeEventListener('scroll', onScroll); };
+  }, [loc.key]);
+
+  const exec = role === 'executive';
   const sections = fin ? financeSections(isAdmin) : [];
-  const here = fin ? sectionFor(loc.pathname, sections) : sales ? sectionFor(loc.pathname, salesSections()) : null;
+  const roleSections = fin ? sections : sales ? salesSections() : exec ? executiveSections() : [];
+  const here = roleSections.length ? sectionFor(loc.pathname, roleSections) : null;
   const inSettings = fin && SETTINGS_PATHS.some((p) => loc.pathname === p || loc.pathname.startsWith(`${p}/`));
   const links = fin ? [] : navLinks(role, isAdmin);
+
+  // Back: what each page is called, which pages are a section's main tab, and where Back goes with no page to return to.
+  setLabeler((p) => {
+    if (canAnalysis && (p === '/analysis' || p.startsWith('/analysis/'))) {
+      const a = ANALYSIS.find((l) => anOn(l, p));
+      if (!a) return null;
+      return a.to === p || (a.end && p === `${a.to}/`) ? { label: a.label, main: true } : { label: a.label, main: false, mainPath: a.to, mainLabel: a.label };
+    }
+    const hit = roleSections.length ? sectionFor(p, roleSections) : null;
+    if (hit) {
+      const first = hit.section.tabs[0];
+      if (p === hit.tab.to) return hit.tab === first ? { label: first.label, main: true } : { label: hit.tab.label, main: false, mainPath: first.to, mainLabel: first.label };
+      return { label: hit.tab.label, main: false, mainPath: hit.tab.to, mainLabel: hit.tab.label };
+    }
+    if (SETTINGS_PATHS.some((x) => p === x || p.startsWith(`${x}/`))) return p === '/settings' ? { label: 'Settings', main: true } : { label: 'Settings', main: false, mainPath: fin ? '/settings' : null, mainLabel: 'Settings' };
+    // detail pages outside a section: back to their list
+    const lists = [['/c/', fin || exec ? '/collections' : '/', fin ? 'Receipts' : 'Collections'], ['/cash/', '/cash', 'Cash handovers'],
+      ['/merchant/', '/merchant', 'Merchant statements'], ['/customer/', '/customer-list', 'Customers'], ['/new', '/', 'Collections'],
+      ['/transfer', '/', 'Collections'], ['/card', '/', 'Collections']];
+    const dl = lists.find(([pre]) => p.startsWith(pre));
+    if (dl) return { label: dl[2], main: false, mainPath: dl[1], mainLabel: dl[2] };
+    const l = links.find((x) => x.to === p);
+    if (l) return { label: l.label, main: true };
+    if (p === '/') return { label: fin ? 'Today' : 'Collections', main: true };
+    return null;
+  });
 
   return (
     <div className={`shell${fin || inAnalysis ? ' fin' : ''}${IS_DEMO ? ' is-demo' : ''}${inAnalysis ? ' is-analysis' : ''}`}>
@@ -221,6 +272,7 @@ export default function Layout() {
         </>)}
       </nav>
       <main className="content">
+        <BackLink className="back backbar" />
         {here && !inAnalysis && <SectionTabs section={here.section} path={loc.pathname} today={today} />}
         <Outlet context={{ today, reloadToday: loadToday }} />
       </main>

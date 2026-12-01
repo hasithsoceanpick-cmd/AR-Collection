@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { useSticky } from '../lib/sticky';
 import { Link, useNavigate, useOutletContext } from 'react-router-dom';
 import { rpc } from '../lib/supabase';
 import { lkr } from '../lib/format';
@@ -66,10 +67,10 @@ export default function FollowUp({ staff = false }) {
   const nav = useNavigate();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
-  const [q, setQ] = useState('');
-  const [seg, setSeg] = useState('');
-  const [owner, setOwner] = useState('');
-  const [quick, setQuick] = useState('all');
+  const [q, setQ] = useSticky('q', '');
+  const [seg, setSeg] = useSticky('seg', '');
+  const [owner, setOwner] = useSticky('owner', '');
+  const [quick, setQuick] = useSticky('quick', 'all');
   const [showSettings, setShowSettings] = useState(false);
   const [open, setOpen] = useState(() => new Set());   // customers whose invoice lines are showing
   const setRow = (no, patch) => setData((d) => ({ ...d, rows: d.rows.map((x) => (x.customer_no === no ? { ...x, ...patch } : x)) }));

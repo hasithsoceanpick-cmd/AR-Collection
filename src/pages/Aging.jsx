@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { useSticky } from '../lib/sticky';
 import { Link, useSearchParams } from 'react-router-dom';
 import { rpc } from '../lib/supabase';
 import { lkr, fmtDate, todayISO } from '../lib/format';
@@ -26,10 +27,10 @@ export default function Aging() {
   const go = (at, by) => setParams({ asAt: at, ...(by === 'posting' ? { by } : {}) }, { replace: true });
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
-  const [q, setQ] = useState('');
-  const [group, setGroup] = useState('');
-  const [only, setOnly] = useState('all');
-  const [sort, setSort] = useState({ key: 'balance', dir: -1 });
+  const [q, setQ] = useSticky('q', '');
+  const [group, setGroup] = useSticky('group', '');
+  const [only, setOnly] = useSticky('only', 'all');
+  const [sort, setSort] = useSticky('sort', { key: 'balance', dir: -1 });
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState(false);
   const [terms, setTerms] = useState({});   // customer no. -> credit terms in the app

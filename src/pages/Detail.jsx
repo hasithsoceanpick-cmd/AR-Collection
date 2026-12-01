@@ -70,9 +70,9 @@ export default function Detail() {
   }, [id, load]);
 
   if (c === undefined) return <p className="muted">Loading…</p>;
-  if (loadError) return <div className="empty"><p className="error">Couldn't load this item: {loadError}</p><Link to="/">Back to collections</Link></div>;
+  if (loadError) return <div className="empty"><p className="error">Couldn't load this item: {loadError}</p><Link to={role === 'finance' || role === 'executive' ? '/collections' : '/'}>Back to collections</Link></div>;
   if (c === null) return (
-    <div className="empty"><p>This item doesn't exist or isn't shared with you.</p><Link to="/">Back to collections</Link></div>
+    <div className="empty"><p>This item doesn't exist or isn't shared with you.</p><Link to={role === 'finance' || role === 'executive' ? '/collections' : '/'}>Back to collections</Link></div>
   );
 
   const isTransfer = c.kind === 'transfer';
@@ -95,7 +95,6 @@ export default function Detail() {
 
   return (
     <section className="detail">
-      <Link to={role === 'executive' ? '/collections' : '/'} className="back">All collections</Link>
 
       <div className="slip">
         <div className="slip-top">

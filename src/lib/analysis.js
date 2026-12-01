@@ -136,7 +136,7 @@ function sheet(XLSX, title, cols, rows) {
   if (rows.length) ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: head, c: 0 }, e: { r: head + rows.length, c: cols.length - 1 } }) };
   return ws;
 }
-async function book(name, sheets) {
+export async function book(name, sheets) {
   const XLSX = await import('xlsx');
   const wb = XLSX.utils.book_new();
   for (const s of sheets) XLSX.utils.book_append_sheet(wb, sheet(XLSX, s.title, s.cols, s.rows), s.name.slice(0, 31));

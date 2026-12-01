@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { useSticky } from '../lib/sticky';
 import { Link, useSearchParams } from 'react-router-dom';
 import { MapContainer, TileLayer, CircleMarker, Popup, useMap } from 'react-leaflet';
 import { supabase, rpc, db, SCHEMA } from '../lib/supabase';
@@ -25,9 +26,9 @@ function FitAll({ points }) {
 function MapReport() {
   const { role, session, isAdmin } = useAuth();
   const [rows, setRows] = useState(null);
-  const [show, setShow] = useState({ submitted: true, assigned: true, collected: true });
+  const [show, setShow] = useSticky('show', { submitted: true, assigned: true, collected: true });
   const [driver, setDriver] = useState(role === 'driver' && !isAdmin ? session.user.id : '');
-  const [when, setWhen] = useState(role === 'driver' ? 'today' : 'all');
+  const [when, setWhen] = useSticky('when', role === 'driver' ? 'today' : 'all');
 
   const [err, setErr] = useState('');
   const load = useCallback(() => rpc('cc_report_map').then((r) => { setErr(''); setRows(r); }).catch((e) => { setErr(e.message); setRows([]); }), []);

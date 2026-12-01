@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSticky } from '../lib/sticky';
 import { Link, useSearchParams } from 'react-router-dom';
 import { supabase, COLLECTION_SELECT, db, SCHEMA, rpc } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
@@ -12,9 +13,9 @@ export default function List() {
   const uid = session.user.id;
   const [rows, setRows] = useState(null);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState(null);
-  const [q, setQ] = useState('');
-  const [kind, setKind] = useState('all');
+  const [tab, setTab] = useSticky('tab', null);
+  const [q, setQ] = useSticky('q', '');
+  const [kind, setKind] = useSticky('kind', 'all');
   const [params, setParams] = useSearchParams();
   // a filter from a link (Today): ?status=a,b&kind=cheque&title=…
   const fStatus = (params.get('status') ?? '').split(',').filter(Boolean);
