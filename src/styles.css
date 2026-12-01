@@ -1646,3 +1646,21 @@ button.rec-row[aria-expanded="true"] { background: #FFF6E8; box-shadow: inset 3p
 .fu-boxbroken { margin: 0.35rem 0 0; padding-left: 1.1rem; }
 .fu-hidden ul, .fu-nogroup ul { margin: 0.5rem 0 0; }
 .fu-hidden-note p { margin: 0 0 0.35rem; }
+
+/* Today: unidentified bank receipts box and its pop-up */
+.today-actions { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0.75rem; }
+.today-actions > .btn { align-self: center; }
+.t-unid { display: flex; flex-direction: column; align-items: flex-start; gap: 0.1rem; padding: 0.6rem 0.95rem; text-align: left; cursor: pointer;
+  background: var(--surface); border: 1px solid var(--rule); border-left: 4px solid #e34948; border-radius: var(--radius); font: inherit; color: inherit; min-width: 14rem; }
+.t-unid strong { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+.t-unid small { color: var(--muted); }
+.t-unid:hover, .t-unid:focus-visible { border-color: var(--navy, #1d2a5b); border-left-color: #e34948; outline: none; box-shadow: 0 0 0 2px var(--navy, #1d2a5b); }
+.t-unid-zero { border-left-color: #1baf7a; }
+.t-dialog { width: min(980px, calc(100vw - 32px)); max-height: calc(100vh - 48px); border: 1px solid var(--rule); border-radius: 12px; padding: 1rem 1.25rem 1.25rem; }
+.t-dialog::backdrop { background: rgba(15, 23, 42, 0.45); }
+.t-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.t-dialog-head h2 { margin: 0; font-size: 1.15rem; }
+.t-dialog-act { margin-top: 0.9rem; }
+.t-unid-table td.num, .t-unid-table th.num { white-space: nowrap; }
+.t-unid-table .bad-text { color: var(--red, #c0392b); font-weight: 600; }
+@media (max-width: 640px) { .t-unid { min-width: 0; flex: 1 1 100%; } .t-dialog { padding: 0.8rem; } }

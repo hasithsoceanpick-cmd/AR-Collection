@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { lkr, fmtDay as fmtDate, fmtDateTime } from '../lib/format';
+import UnidentifiedBox from '../components/UnidentifiedBox';
 
 const DAY = 86400000;
 const daysSince = (d, today) => (d ? Math.round((new Date(`${today}T00:00:00`) - new Date(`${String(d).slice(0, 10)}T00:00:00`)) / DAY) : null);
@@ -61,7 +62,10 @@ export default function Today() {
           <h1>Today</h1>
           <p className="lede">{when}{profile?.full_name ? ` · ${profile.full_name.split(' ')[0]}` : ''}: everything waiting for finance, in the order the work is done.</p>
         </div>
-        {ready > 0 && <Link className="btn primary" to="/bc-export">Export {ready} document{ready === 1 ? '' : 's'} to BC</Link>}
+        <div className="today-actions">
+          <UnidentifiedBox q={q.unidentified} today={day} />
+          {ready > 0 && <Link className="btn primary" to="/bc-export">Export {ready} document{ready === 1 ? '' : 's'} to BC</Link>}
+        </div>
       </div>
 
       <div className="t-card">
