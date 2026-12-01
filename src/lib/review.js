@@ -1,6 +1,6 @@
 // Weekly AR review: labels, week helpers and the Excel downloads.
-import { book } from './analysis';
-import { dmy, addDays, methodLabel } from './followup';
+import { writeXlsx, boardTable, boardSummary, COMPANY } from './xlsxStyled';
+import { dmy, addDays } from './followup';
 
 export const STATE = {
   open: { label: 'Not due yet', tone: 'muted' },
@@ -35,6 +35,7 @@ export const weekLabel = (start) => `${short(start)} – ${short(addDays(start, 
 export const weekLong = (start) => `Tue ${dmy(start)} to Mon ${dmy(addDays(start, 6))}`;
 export const pctOf = (a, b) => (Number(b) > 0 ? Math.round((1000 * Number(a)) / Number(b)) / 10 : null);
 
+export const BROKEN_STATUS = { owing: 'Still owing', collected_since: 'Collected since', closed: 'Closed', cancelled: 'Cancelled', kept: 'Kept', in_grace: 'In grace days' };
 const invText = (r) => (r.invoices ?? []).map((i) => (typeof i === 'string' ? i : i.doc_no)).join(', ');
 const openNow = (r) => (r.invoices ?? []).reduce((a, i) => a + Number(i.remaining_now ?? 0), 0);
 const remarks = (r) => [
@@ -43,71 +44,121 @@ const remarks = (r) => [
   r.settled ? 'Invoices settled in BC' : null,
 ].filter(Boolean).join(' · ');
 
-// The weekly summary: the comparison, every promise customer by customer, the week's notes, and week by week.
+// The weekly summary for the board: summary page, overdue by promise, broken promises, every promise, notes, week by week.
 export function downloadWeekly(R, weeks) {
-  const t = R.totals;
-  const head = [`Weekly AR review: ${weekLong(R.start)}`,
-    `${R.live ? `Live figures as at ${dmy(R.as_at)}` : `Completed by ${R.frozen.by} on ${dmy(R.frozen.at)}, figures as at ${dmy(R.frozen.as_at)}`}. Last week: ${weekLong(R.last_start)}. Downloaded ${dmy(new Date().toISOString().slice(0, 10))}.`];
-  const lw = t.last_week;
-  const summary = [
-    ["Previous week's promised collection", lw.promised, lw.n],
-    ['Actual collection received against it', lw.collected, null],
-    ['  of which on time', lw.on_time, null],
-    ['  of which late', lw.late, null],
-    ['Previous week: still owing', lw.outstanding, lw.not_n],
-    ['Previous week: moved to a new date, cancelled or closed', lw.moved, null],
-    ['Promise achievement (collected ÷ promised), %', lw.pct, null],
-    ['Promise achievement on time, %', lw.pct_on_time, null],
-    ['Carried forward from earlier weeks: owing at the start of the week', t.carried.owing_at_start, t.carried.n],
-    ['Carried forward: collected this week', t.carried.collected_week, null],
-    ['Carried forward: still owing', t.carried.outstanding, null],
-    ['Previous promises still owing (last week + carried forward)', t.previous_outstanding, null],
-    ['New promises made this week', t.new.promised, t.new.n],
-    ['New dates given this week for earlier promises', t.revisions.promised, t.revisions.n],
-    ['Due this week (promised before)', t.this_week.outstanding, t.this_week.n],
-    ['Due later (promised before)', t.later.outstanding, t.later.n],
-    ['Total outstanding promises', t.outstanding, null],
-    ['Collected this week against promises', t.collected_week, null],
-  ];
+  const t = R.totals; const lw = t.last_week; const ot = R.overdue_totals; const bt = R.broken_totals;
+  const asAt = R.live ? `Live figures as at ${dmy(R.as_at)}` : `Review completed by ${R.frozen.by} on ${dmy(R.frozen.at)}; figures as at ${dmy(R.frozen.as_at)}`;
+  const sub = `Review week ${weekLong(R.start)} · last week ${weekLong(R.last_start)} · ${asAt}`;
+  const title = 'Weekly AR review';
+  const pc = (a, b) => pctOf(a, b);
+  const sheets = [];
+  sheets.push(boardSummary({ name: 'Summary', title, sub, sections: [
+    { title: `Overdue and promises, as at ${dmy(R.as_at)}`, lines: [
+      { label: 'Total overdue (customers on the AR follow-up list)', amount: ot.overdue, pct: 100, basis: `${ot.invoices} invoices, ${ot.customers} customers` },
+      { label: 'of which: promise running', amount: ot.running, pct: pc(ot.running, ot.overdue), basis: 'of total overdue', indent: true },
+      { label: 'of which: promised but broken, still owing', amount: ot.broken, pct: pc(ot.broken, ot.overdue), basis: 'of total overdue', indent: true },
+      { label: 'of which: no promise', amount: ot.none, pct: pc(ot.none, ot.overdue), basis: `of total overdue; ${ot.customers_none} customers with no promise at all`, indent: true },
+    ] },
+    { title: `Last week's promises (${weekLabel(R.last_start)})`, lines: [
+      { label: "Previous week's promised collection", amount: lw.promised, basis: `${lw.n} promises due last week` },
+      { label: 'Actual collection received', amount: lw.collected, pct: lw.pct, basis: 'of promised (achievement)' },
+      { label: 'on time', amount: lw.on_time, pct: lw.pct_on_time, basis: 'of promised', indent: true },
+      { label: 'late', amount: lw.late, pct: pc(lw.late, lw.promised), basis: 'of promised', indent: true },
+      { label: 'Still owing from last week', amount: lw.outstanding, pct: pc(lw.outstanding, lw.promised), basis: 'of promised' },
+      { label: 'Moved to a new date, cancelled or closed', amount: lw.moved, pct: pc(lw.moved, lw.promised), basis: 'of promised' },
+    ] },
+    { title: 'Broken promises, counted at the first promised date', lines: [
+      { label: 'Broken promise last week', amount: bt.last_week.broken, pct: bt.last_week.pct, basis: `of LKR ${Number(bt.last_week.promised).toLocaleString('en-LK', { minimumFractionDigits: 2 })} promised for last week` },
+      ...(Number(bt.last_week.in_grace) > 0 ? [{ label: 'still within grace days (not counted yet)', amount: bt.last_week.in_grace, basis: 'promised for last week', indent: true }] : []),
+      { label: 'Broken promises from weeks before, still owing', amount: bt.before.still_owing, pct: bt.before.pct, basis: `of LKR ${Number(bt.before.promised).toLocaleString('en-LK', { minimumFractionDigits: 2 })} promised before last week` },
+      ...bt.weeks.map((w) => ({ label: `Week of ${weekLabel(w.week)}`, amount: w.still_owing, pct: pc(w.still_owing, w.promised), basis: `of LKR ${Number(w.promised).toLocaleString('en-LK', { minimumFractionDigits: 2 })} promised that week`, indent: true })),
+      { label: 'Total broken promises', amount: bt.total_broken, pct: pc(bt.total_broken, bt.total_promised), basis: 'of total promised', strong: true },
+      { label: 'Total promised (the base)', amount: bt.total_promised, basis: 'last week and every week before, by first promised date' },
+    ] },
+    { title: `This week (${weekLabel(R.start)})`, lines: [
+      { label: 'Carried forward from earlier weeks, owing at the start', amount: t.carried.owing_at_start, basis: `${t.carried.n} promises` },
+      { label: 'collected this week', amount: t.carried.collected_week, indent: true },
+      { label: 'Previous promises still owing (last week + carried forward)', amount: t.previous_outstanding },
+      { label: 'New promises made this week', amount: t.new.promised, basis: `${t.new.n} promises` },
+      { label: 'New dates given for earlier promises', amount: t.revisions.promised, basis: `${t.revisions.n} promises` },
+      { label: 'Due this week and later (promised before)', amount: Number(t.this_week.outstanding) + Number(t.later.outstanding) },
+      { label: 'Total outstanding promises', amount: t.outstanding, strong: true, basis: `collected against promises this week: LKR ${Number(t.collected_week).toLocaleString('en-LK', { minimumFractionDigits: 2 })}` },
+    ] },
+  ] }));
+
+  // overdue by promise: customer by customer, invoice by invoice
+  const byCust = new Map();
+  for (const l of R.overdue) { if (!byCust.has(l.customer_no)) byCust.set(l.customer_no, []); byCust.get(l.customer_no).push(l); }
+  const ovRows = [];
+  for (const [no, ls] of byCust) {
+    ovRows.push({ group: `${ls[0].name} · ${no}${ls[0].owner ? ` · ${ls[0].owner}` : ''}` });
+    for (const l of ls) ovRows.push([l.document_no, l.document_type, l.posting_date, l.due_date, l.days_late, l.remaining, l.running, l.broken, l.none]);
+    if (ls.length > 1) {
+      const sm = (k) => ls.reduce((a, x) => a + Number(x[k] ?? 0), 0);
+      ovRows.push({ sub: `${ls[0].name}`, values: [null, null, null, null, null, sm('remaining'), sm('running'), sm('broken'), sm('none')] });
+    }
+  }
+  sheets.push(boardTable({ name: 'Overdue by promise', title: 'Overdue by promise', sub,
+    cols: [['Invoice', 'text', 16], ['Type', 'text', 11], ['Invoice date', 'date', 12], ['Due', 'date', 12], ['Days late', 'int', 9], ['Overdue', 'money', 16],
+      ['Promise running', 'money', 16], ['Broken, still owing', 'money', 16], ['No promise', 'money', 16]],
+    rows: ovRows, total: [null, null, null, null, null, ot.overdue, ot.running, ot.broken, ot.none],
+    note: 'A promise covers its own overdue invoices first, oldest first, up to what it still owes; a promise with no invoices named covers the customer\'s oldest overdue. Same customers as the AR follow-up Worklist.' }));
+
+  // broken promises by first promised week
+  const bRows = [];
+  const lines = R.broken.filter((b) => Number(b.broken) >= 0.005 || b.in_grace);
+  const byWeek = new Map();
+  for (const b of lines) { if (!byWeek.has(b.week)) byWeek.set(b.week, []); byWeek.get(b.week).push(b); }
+  for (const [wk, ls] of [...byWeek.entries()].sort((a, b) => b[0].localeCompare(a[0]))) {
+    bRows.push({ group: `${wk === R.last_start ? 'Last week' : 'Week'} ${weekLabel(wk)}` });
+    for (const b of ls) bRows.push([b.name, b.customer_no, (b.invoices ?? []).join(', '), b.promised_on, b.amount, b.on_time, b.broken, b.still_owing, BROKEN_STATUS[b.status] ?? b.status, b.promised_now, b.by]);
+    const sm = (k) => ls.reduce((a, x) => a + Number(x[k] ?? 0), 0);
+    bRows.push({ sub: `Week ${weekLabel(wk)}`, values: [null, null, null, null, sm('amount'), sm('on_time'), sm('broken'), sm('still_owing')] });
+  }
+  sheets.push(boardTable({ name: 'Broken promises', title: 'Broken promises by first promised week', sub,
+    cols: [['Customer', 'text', 28], ['No.', 'text', 10], ['Invoices', 'text', 18], ['First promised', 'date', 12], ['Promised', 'money', 15], ['In by the date', 'money', 15],
+      ['Broken at the date', 'money', 15], ['Still owing', 'money', 15], ['Status', 'text', 14], ['Promised now', 'date', 12], ['Made by', 'text', 12]],
+    rows: bRows, total: [null, null, null, null, null, null, lines.reduce((a, b) => a + Number(b.broken), 0), lines.reduce((a, b) => a + Number(b.still_owing), 0)],
+    note: 'Each promise counts in the week of its first promised date, even when a new date was given later. Broken = promised less what came in by the date plus grace days. Still owing = what of that is still owed now (nothing once collected, closed or cancelled).' }));
+
+  // every promise in the review
   const notesBy = {};
   for (const n of R.notes) (notesBy[n.customer_no] ??= []).push(n);
-  const noteText = (no) => (notesBy[no] ?? []).map((n) => `${n.doc_no ? `${n.doc_no}: ` : ''}${n.text} (${n.by}, ${dmy(n.at)}${n.cleared_this_week ? `, cleared${n.cleared_note ? `: ${n.cleared_note}` : ''}` : ''})`).join('\n');
+  const noteText = (no) => (notesBy[no] ?? []).map((n) => `${n.doc_no ? `${n.doc_no}: ` : ''}${n.text} (${n.by}, ${dmy(n.at)}${n.cleared_this_week ? ', cleared' : ''})`).join('\n');
   const order = ['last_week', 'carried', 'new', 'this_week', 'later'];
-  const rows = [...R.rows].sort((a, b) => a.name.localeCompare(b.name) || order.indexOf(a.category) - order.indexOf(b.category) || a.promised_on.localeCompare(b.promised_on));
-  const sheets = [
-    { name: 'Summary', title: head, cols: [['Description', 'text', 62], ['Amount (LKR)', 'money', 18], ['Promises', 'int', 10]],
-      rows: summary.map(([a, b, c]) => [a, b, c]) },
-    { name: 'Customers', title: head,
-      cols: [['Customer No.', 'text', 12], ['Customer', 'text', 30], ['Owner', 'text', 14], ['Group', 'text', 18], ['Invoice(s)', 'text', 22],
-        ['Invoices open now', 'money', 15], ['Original promise week', 'text', 16], ['Original promised date', 'date', 12], ['Original amount', 'money', 15],
-        ['Promised date', 'date', 12], ['Promised amount', 'money', 15], ['Made on', 'date', 11], ['By', 'text', 12],
-        ['Collected', 'money', 15], ['Collected this week', 'money', 15], ['On time', 'money', 14], ['Late', 'money', 14],
-        ['Owing at the start of the week', 'money', 16], ['Outstanding', 'money', 15], ['Achievement %', 'pct', 11], ['Status', 'text', 16],
-        ['Weeks carried', 'int', 9], ['Remarks', 'text', 44], ['Notes and follow-up this week', 'text', 60]],
-      rows: rows.map((r) => [r.customer_no, r.name, r.owner, CATEGORY[r.category] + (r.revision ? ' (new date)' : ''), invText(r), openNow(r),
-        weekLabel(r.root_week), r.root_on, r.root_amount, r.promised_on, r.amount, r.made_on, r.by,
-        r.collected, r.collected_week, r.on_time, r.late, r.category === 'carried' ? r.outstanding_start : null, r.outstanding,
-        pctOf(r.collected, r.amount), stateLabel(r.state), r.category === 'carried' ? r.weeks_carried : null, remarks(r), noteText(r.customer_no)]) },
-    { name: 'Notes this week', title: head,
-      cols: [['Customer No.', 'text', 12], ['Customer', 'text', 30], ['Invoice', 'text', 14], ['Note', 'text', 60], ['Written by', 'text', 14], ['Written', 'date', 11],
-        ['Due', 'date', 11], ['Cleared', 'date', 11], ['Cleared by', 'text', 14], ['How it was resolved', 'text', 40], ['This week', 'text', 18]],
-      rows: R.notes.map((n) => [n.customer_no, n.name, n.doc_no ?? 'Customer note', n.text, n.by, n.at?.slice(0, 10), n.due_on, n.cleared_at?.slice(0, 10), n.cleared_by,
-        n.cleared_note, [n.written_this_week && (n.edited ? 'edited' : 'written'), n.cleared_this_week && 'cleared'].filter(Boolean).join(', ')]) },
-  ];
-  if (weeks?.weeks?.length) {
-    sheets.push({ name: 'Week by week', title: [`Promises by the week they were due (to date)`, head[1]],
-      cols: [['Week', 'text', 16], ['From', 'date', 11], ['To', 'date', 11], ['Promises', 'int', 9], ['Promised', 'money', 15], ['Collected', 'money', 15],
-        ['On time', 'money', 15], ['Late', 'money', 15], ['Still owing', 'money', 15], ['Moved / closed', 'money', 15], ['Achievement %', 'pct', 11],
-        ['On time %', 'pct', 10], ['Review completed', 'text', 24]],
-      rows: weeks.weeks.map((w) => [weekLabel(w.start), w.start, w.end, w.n, w.promised, w.collected, w.on_time, w.late, w.outstanding, w.moved, w.pct,
-        w.pct_on_time, w.completed ? `${w.completed.by}, ${dmy(w.completed.at)}` : '']) });
+  const pRows = [];
+  for (const k of order) {
+    const ls = R.rows.filter((r) => r.category === k).sort((a, b) => a.name.localeCompare(b.name) || a.promised_on.localeCompare(b.promised_on));
+    if (!ls.length) continue;
+    pRows.push({ group: `${CATEGORY[k]} (${ls.length})` });
+    for (const r of ls) pRows.push([r.name, invText(r), weekLabel(r.root_week), r.root_on, r.root_amount, r.promised_on, r.amount, r.collected, r.collected_week,
+      r.outstanding, pctOf(r.collected, r.amount), stateLabel(r.state) + (r.revision ? ' (new date)' : ''), r.category === 'carried' ? r.weeks_carried : null,
+      [remarks(r), noteText(r.customer_no)].filter(Boolean).join('\n')]);
   }
-  return book(`Weekly AR review ${R.start}.xlsx`, sheets);
+  sheets.push(boardTable({ name: 'Promises', title: 'Promises in this review', sub,
+    cols: [['Customer', 'text', 26], ['Invoices', 'text', 16], ['First promise week', 'text', 13], ['First promised', 'date', 11], ['First amount', 'money', 14],
+      ['Promised date', 'date', 11], ['Promised', 'money', 14], ['Collected', 'money', 14], ['This week', 'money', 13], ['Outstanding', 'money', 14],
+      ['Achieved %', 'pct', 9], ['Status', 'text', 14], ['Weeks carried', 'int', 8], ['Remarks and notes', 'text', 44]],
+    rows: pRows, total: null }));
+
+  sheets.push(boardTable({ name: 'Notes this week', title: 'AR review notes this week', sub,
+    cols: [['Customer', 'text', 26], ['Invoice', 'text', 13], ['Note', 'text', 56], ['Written by', 'text', 12], ['Written', 'date', 11], ['Due', 'date', 11],
+      ['Cleared', 'date', 11], ['How it was resolved', 'text', 30]],
+    rows: R.notes.map((n) => [n.name, n.doc_no ?? 'Customer', n.text, n.by, n.at?.slice(0, 10), n.due_on, n.cleared_at?.slice(0, 10), n.cleared_note]), total: null }));
+
+  if (weeks?.weeks?.length) {
+    sheets.push(boardTable({ name: 'Week by week', title: 'Promises week by week (by the week due, to date)', sub,
+      cols: [['Week (Tue–Mon)', 'text', 16], ['Promises', 'int', 9], ['Promised', 'money', 15], ['On time', 'money', 15], ['Late', 'money', 15], ['Still owing', 'money', 15],
+        ['Achieved %', 'pct', 10], ['On time %', 'pct', 10], ['Review completed', 'text', 26]],
+      rows: weeks.weeks.map((w) => [weekLabel(w.start), w.n, w.promised, w.on_time, w.late, w.outstanding, w.start === weeks.this_week ? null : w.pct,
+        w.start === weeks.this_week ? null : w.pct_on_time, w.completed ? `${w.completed.by}, ${dmy(w.completed.at)}` : '']) }));
+  }
+  return writeXlsx(`Weekly AR review ${R.start}.xlsx`, sheets, { title: `${title} ${weekLong(R.start)}`, company: COMPANY });
 }
 
-// Every AR note and promise, customer by customer and invoice by invoice.
+// Every AR note and promise, customer by customer and invoice by invoice (board formatting).
 export function downloadNotesBook(B) {
-  const head = [`AR review notes and promises by customer and invoice`, `Local customers. Downloaded ${dmy(B.today)}. Review weeks run Tuesday to Monday.`];
+  const sub = `Local customers on AR follow-up · downloaded ${dmy(B.today)} · review weeks run Tuesday to Monday`;
   const inv = Object.fromEntries(B.invoices.map((i) => [`${i.customer_no}|${i.doc_no}`, i]));
   const noteStr = (n) => `${n.text} (${n.by}, ${dmy(n.at)}${n.due_on ? `, due ${dmy(n.due_on)}` : ''}${n.cleared_at ? ', cleared' : ''})`;
   const lines = new Map();
@@ -122,30 +173,30 @@ export function downloadNotesBook(B) {
     else line(p.customer_no, p.name, p.owner, null).promises.push(p);
   }
   const live = (ps) => ps.filter((p) => !p.ended_how).sort((a, b) => b.id - a.id)[0] ?? [...ps].sort((a, b) => b.id - a.id)[0];
-  const rows = [...lines.values()].sort((a, b) => a.name.localeCompare(b.name) || (a.doc ? 1 : 0) - (b.doc ? 1 : 0) || String(a.doc).localeCompare(String(b.doc))).map((l) => {
+  const sorted = [...lines.values()].sort((a, b) => a.name.localeCompare(b.name) || (a.doc ? 1 : 0) - (b.doc ? 1 : 0) || String(a.doc).localeCompare(String(b.doc)));
+  const rows = [];
+  let cur = null;
+  for (const l of sorted) {
+    if (l.cust !== cur) { rows.push({ group: `${l.name} · ${l.cust}${l.owner ? ` · ${l.owner}` : ''}` }); cur = l.cust; }
     const i = l.doc ? inv[`${l.cust}|${l.doc}`] : null;
     const p = l.promises.length ? live(l.promises) : null;
-    const shared = p && p.invoices.length > 1 ? ` (promise covers ${p.invoices.join(', ')})` : '';
-    return [l.cust, l.name, l.owner, l.doc ?? 'Customer (no invoice)', i?.posting_date ?? null, i?.original ?? null, i?.remaining ?? null,
+    const shared = p && p.invoices.length > 1 ? ` (covers ${p.invoices.join(', ')})` : '';
+    rows.push([l.doc ?? 'Customer note', i?.posting_date ?? null, i?.original ?? null, i?.remaining ?? null,
       l.notes.filter((n) => !n.cleared_at).map(noteStr).join('\n'), l.notes.filter((n) => n.cleared_at).map(noteStr).join('\n'),
       p ? weekLabel(p.root_week) : null, p?.root_on ?? null, p?.root_amount ?? null, p?.promised_on ?? null, p ? Number(p.amount) : null,
       p?.chain_collected ?? null, p?.outstanding ?? null, p ? stateLabel(p.state) + shared : (l.notes.some((n) => !n.cleared_at) ? 'Open note' : 'Notes cleared'),
-      p ? (p.carried ? `Yes, ${p.weeks_carried} week${p.weeks_carried === 1 ? '' : 's'}` : 'No') : null, l.promises.length];
-  });
-  const cols = [['Customer No.', 'text', 12], ['Customer', 'text', 30], ['Owner', 'text', 14], ['Invoice No.', 'text', 16], ['Invoice date', 'date', 11],
-    ['Invoice amount', 'money', 15], ['Open now', 'money', 15], ['AR review notes (open)', 'text', 60], ['Notes cleared', 'text', 40],
-    ['Original promise week', 'text', 16], ['Original promised date', 'date', 12], ['Original promised amount', 'money', 15],
-    ['Promised date now', 'date', 12], ['Promised amount now', 'money', 15], ['Collected so far', 'money', 15], ['Outstanding', 'money', 15],
-    ['Follow-up status', 'text', 22], ['Carried forward', 'text', 14], ['Promises on it', 'int', 9]];
-  const pcols = [['Customer No.', 'text', 12], ['Customer', 'text', 30], ['Owner', 'text', 14], ['Invoice(s)', 'text', 24], ['Made on', 'date', 11], ['By', 'text', 12],
-    ['Promise week', 'text', 16], ['Promised date', 'date', 12], ['Amount', 'money', 15], ['Method', 'text', 14], ['Collected', 'money', 15], ['On time', 'money', 14],
-    ['Late', 'money', 14], ['Outstanding', 'money', 15], ['Status', 'text', 16], ['Original promise week', 'text', 16], ['Original date', 'date', 12],
-    ['Original amount', 'money', 15], ['Carried forward', 'text', 14], ['Remarks', 'text', 50]];
-  return book(`AR review notes by customer ${B.today}.xlsx`, [
-    { name: 'By customer and invoice', title: head, cols, rows },
-    { name: 'Promise history', title: head, cols: pcols,
-      rows: B.promises.map((p) => [p.customer_no, p.name, p.owner, p.invoices.join(', '), p.made_on, p.by, weekLabel(p.week_of), p.promised_on, p.amount,
-        p.method ? methodLabel(p.method) : '', p.collected, p.on_time, p.late, p.outstanding, stateLabel(p.state), weekLabel(p.root_week), p.root_on, p.root_amount,
-        p.carried ? `Yes, ${p.weeks_carried} week${p.weeks_carried === 1 ? '' : 's'}` : 'No', remarks(p)]) },
-  ]);
+      p ? (p.carried ? `Yes, ${p.weeks_carried} wk` : 'No') : null]);
+  }
+  const cols = [['Invoice No.', 'text', 14], ['Invoice date', 'date', 11], ['Invoice amount', 'money', 14], ['Open now', 'money', 14], ['AR review notes (open)', 'text', 44],
+    ['Notes cleared', 'text', 30], ['First promise week', 'text', 13], ['First promised', 'date', 11], ['First amount', 'money', 13], ['Promised now', 'date', 11],
+    ['Promised amount', 'money', 13], ['Collected so far', 'money', 13], ['Outstanding', 'money', 13], ['Follow-up status', 'text', 18], ['Carried forward', 'text', 11]];
+  const pcols = [['Customer', 'text', 26], ['Invoice(s)', 'text', 18], ['Made on', 'date', 11], ['By', 'text', 11], ['Promise week', 'text', 13], ['Promised date', 'date', 11],
+    ['Amount', 'money', 14], ['Collected', 'money', 14], ['On time', 'money', 13], ['Late', 'money', 13], ['Outstanding', 'money', 14], ['Status', 'text', 14],
+    ['First promised', 'date', 11], ['Carried forward', 'text', 11], ['Remarks', 'text', 40]];
+  return writeXlsx(`AR review notes by customer ${B.today}.xlsx`, [
+    boardTable({ name: 'By customer and invoice', title: 'AR review notes and promises by customer and invoice', sub, cols, rows, total: null }),
+    boardTable({ name: 'Promise history', title: 'Promise history', sub, cols: pcols,
+      rows: B.promises.map((p) => [p.name, p.invoices.join(', '), p.made_on, p.by, weekLabel(p.week_of), p.promised_on, p.amount, p.collected, p.on_time, p.late,
+        p.outstanding, stateLabel(p.state), p.root_on, p.carried ? `Yes, ${p.weeks_carried} wk` : 'No', remarks(p)]), total: null }),
+  ], { title: 'AR review notes by customer', company: COMPANY });
 }

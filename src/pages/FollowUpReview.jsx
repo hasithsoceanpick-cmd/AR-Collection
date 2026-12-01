@@ -4,7 +4,7 @@ import { rpc } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { lkr, todayISO } from '../lib/format';
 import { dmy, dmyTime, addDays, methodLabel } from '../lib/followup';
-import { STATE, CATEGORY, CLOSABLE, weekStart, weekLabel, weekLong, pctOf, downloadWeekly, downloadNotesBook } from '../lib/review';
+import { STATE, CATEGORY, CLOSABLE, BROKEN_STATUS, weekStart, weekLabel, weekLong, pctOf, downloadWeekly, downloadNotesBook } from '../lib/review';
 import { Columns } from '../components/Charts';
 import { PALETTE } from '../lib/analysis';
 
@@ -135,6 +135,125 @@ function Summary({ t, R }) {
             {Number(t.revisions.n) > 0 && line('New dates for earlier promises', lkr(t.revisions.promised), `${t.revisions.n}: the old promise shows above as revised`)}
             {line('Due this week and later (promised before)', lkr(Number(t.this_week.outstanding) + Number(t.later.outstanding)), `${t.this_week.n + t.later.n} promise${t.this_week.n + t.later.n === 1 ? '' : 's'}`)}
             {line('Total outstanding promises', lkr(t.outstanding), `collected this week against promises: LKR ${lkr(t.collected_week)}`, true)}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// Total overdue split by promise: running, broken and still owing, no promise; customer by customer underneath.
+function OverdueSplit({ R }) {
+  const [open, setOpen] = useState(false);
+  const [only, setOnly] = useState('');
+  const ot = R.overdue_totals;
+  const cust = useMemo(() => {
+    const m = new Map();
+    for (const l of R.overdue) {
+      if (!m.has(l.customer_no)) m.set(l.customer_no, { customer_no: l.customer_no, name: l.name, owner: l.owner, remaining: 0, running: 0, broken: 0, none: 0, n: 0 });
+      const c = m.get(l.customer_no);
+      c.remaining += Number(l.remaining); c.running += Number(l.running); c.broken += Number(l.broken); c.none += Number(l.none); c.n += 1;
+    }
+    return [...m.values()].sort((a, b) => b.remaining - a.remaining);
+  }, [R.overdue]);
+  const list = cust.filter((c) => !only || c[only] >= 0.005);
+  const part = (k, label, tone) => (
+    <button type="button" className={`rv-part ${tone}${only === k ? ' on' : ''}`} onClick={() => { setOnly(only === k ? '' : k); setOpen(true); }} aria-pressed={only === k}>
+      <span className="flabel">{label}</span><strong>LKR {lkr(ot[k])}</strong><span className="muted small">{pctOf(ot[k], ot.overdue) ?? 0}% of overdue</span>
+    </button>
+  );
+  return (
+    <div className="mi-card rv-overdue">
+      <div className="mi-head"><div><h2>Overdue and promises</h2>
+        <span className="muted small">As at {dmy(R.as_at)}: LKR {lkr(ot.overdue)} overdue on {ot.invoices} invoices, {ot.customers} customers (the AR follow-up list).
+          A promise covers its own invoices first, oldest first; one with no invoices covers the customer&apos;s oldest overdue.</span></div></div>
+      <div className="rv-split-bar" role="img" aria-label={`Promise running ${pctOf(ot.running, ot.overdue) ?? 0}%, broken ${pctOf(ot.broken, ot.overdue) ?? 0}%, no promise ${pctOf(ot.none, ot.overdue) ?? 0}%`}>
+        {['running', 'broken', 'none'].map((k) => Number(ot[k]) > 0 && <i key={k} className={`rv-${k}`} style={{ flexGrow: Number(ot[k]) }} />)}
+      </div>
+      <div className="rv-parts">
+        {part('running', 'Promise running', 'ok')}
+        {part('broken', 'Promised but broken, still owing', 'bad')}
+        {part('none', 'No promise', 'warn')}
+      </div>
+      <p className="fu-pad small"><button type="button" className="link" onClick={() => setOpen(!open)} aria-expanded={open}>
+        {open ? 'Hide customers' : `Show customers (${cust.length})`}</button>
+        {only && <> · showing customers with {only === 'none' ? 'overdue with no promise' : only === 'broken' ? 'broken promises' : 'promises running'} <button type="button" className="link" onClick={() => setOnly('')}>show all</button></>}
+        {ot.customers_none > 0 && <span className="muted"> · {ot.customers_none} customer{ot.customers_none === 1 ? ' has' : 's have'} no promise at all</span>}</p>
+      {open && (
+        <div className="table-wrap flat">
+          <table className="table fu-table">
+            <thead><tr><th>Customer</th><th className="num">Invoices</th><th className="num">Overdue</th><th className="num">Promise running</th><th className="num">Broken, still owing</th><th className="num">No promise</th></tr></thead>
+            <tbody>{list.map((c) => (
+              <tr key={c.customer_no}>
+                <td data-label="Customer"><Link to={`/customer/${encodeURIComponent(c.customer_no)}#follow-up`}>{c.name}</Link><div className="muted small">{c.customer_no}{c.owner ? ` · ${c.owner}` : ''}</div></td>
+                <td data-label="Invoices" className="num">{c.n}</td><td data-label="Overdue" className="num"><strong>{lkr(c.remaining)}</strong></td>
+                <td data-label="Promise running" className="num">{c.running >= 0.005 ? lkr(c.running) : '–'}</td>
+                <td data-label="Broken" className="num">{c.broken >= 0.005 ? lkr(c.broken) : '–'}</td>
+                <td data-label="No promise" className="num">{c.none >= 0.005 ? lkr(c.none) : '–'}</td>
+              </tr>
+            ))}</tbody>
+            <tfoot><tr><th scope="row">Total</th><td className="num">{list.reduce((a, c) => a + c.n, 0)}</td>
+              {['remaining', 'running', 'broken', 'none'].map((k) => <td key={k} className="num"><strong>{lkr(list.reduce((a, c) => a + c[k], 0))}</strong></td>)}</tr></tfoot>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Broken promises, each counted in the week of its first promised date.
+function Broken({ R }) {
+  const [open, setOpen] = useState(null);
+  const bt = R.broken_totals;
+  const lw = bt.last_week; const bf = bt.before;
+  const fmt = (v) => `LKR ${lkr(v)}`;
+  const linesOf = (wk) => R.broken.filter((b) => b.week === wk && (Number(b.broken) >= 0.005 || b.in_grace));
+  const Lines = ({ wk, owing }) => {
+    const ls = linesOf(wk).filter((b) => !owing || Number(b.still_owing) >= 0.005);
+    return (
+      <tr className="sub-row"><td colSpan={4}>
+        <table className="table rv-broken-lines">
+          <thead><tr><th>Customer</th><th>First promised</th><th className="num">Promised</th><th className="num">In by the date</th><th className="num">Broken</th><th className="num">Still owing</th><th>Status</th></tr></thead>
+          <tbody>{ls.map((b) => (
+            <tr key={b.root_id}><td><Link to={`/customer/${encodeURIComponent(b.customer_no)}#follow-up`}>{b.name}</Link>
+              <div className="muted small">{b.customer_no}{(b.invoices ?? []).length ? ` · ${b.invoices.join(', ')}` : ''}</div></td>
+              <td>{dmy(b.promised_on)}{b.promised_now && <div className="muted small">now {dmy(b.promised_now)}</div>}</td>
+              <td className="num">{lkr(b.amount)}</td><td className="num">{lkr(b.on_time)}</td><td className="num"><strong>{lkr(b.broken)}</strong></td>
+              <td className="num">{Number(b.still_owing) >= 0.005 ? lkr(b.still_owing) : '–'}</td><td><span className="small">{BROKEN_STATUS[b.status] ?? b.status}</span></td></tr>
+          ))}</tbody>
+        </table>
+      </td></tr>
+    );
+  };
+  const toggle = (k) => setOpen(open === k ? null : k);
+  return (
+    <div className="mi-card rv-broken">
+      <div className="mi-head"><div><h2>Broken promises</h2>
+        <span className="muted small">Counted in the week of the first promised date, even when a new date was given later. Broken = promised less what came in by
+          the date plus {R.grace_days} grace days.</span></div></div>
+      <div className="table-wrap flat">
+        <table className="table rv-compare rv-broken-table">
+          <thead><tr><th>Description</th><th className="num">LKR</th><th className="num">%</th><th>Basis for the percentage</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><button type="button" className="link" onClick={() => toggle('last')} aria-expanded={open === 'last'}>Broken promise last week</button>
+              <div className="muted small">{weekLabel(lw.week)}{Number(lw.in_grace) > 0 ? ` · ${fmt(lw.in_grace)} still within grace days` : ''}</div></th>
+              <td className="num"><strong>{lkr(lw.broken)}</strong></td><td className="num">{lw.pct == null ? '–' : `${lw.pct}%`}</td>
+              <td className="small">of {fmt(lw.promised)} promised for last week</td></tr>
+            {open === 'last' && <Lines wk={lw.week} />}
+            <tr><th scope="row">Broken promises from weeks before, still owing</th>
+              <td className="num"><strong>{lkr(bf.still_owing)}</strong></td><td className="num">{bf.pct == null ? '–' : `${bf.pct}%`}</td>
+              <td className="small">of {fmt(bf.promised)} promised before last week ({fmt(bf.broken)} broken at the time)</td></tr>
+            {bt.weeks.map((w) => (
+              <Fragment key={w.week}>
+                <tr className="rv-indent"><th scope="row"><button type="button" className="link" onClick={() => toggle(w.week)} aria-expanded={open === w.week}>Week of {weekLabel(w.week)}</button></th>
+                  <td className="num">{lkr(w.still_owing)}</td><td className="num">{pctOf(w.still_owing, w.promised) ?? '–'}%</td>
+                  <td className="small muted">of {fmt(w.promised)} promised that week · {w.n} promise{w.n === 1 ? '' : 's'}</td></tr>
+                {open === w.week && <Lines wk={w.week} owing />}
+              </Fragment>
+            ))}
+            <tr className="rv-strong"><th scope="row">Total broken promises</th><td className="num">{lkr(bt.total_broken)}</td>
+              <td className="num">{pctOf(bt.total_broken, bt.total_promised) ?? '–'}%</td><td className="small">of the total promised</td></tr>
+            <tr><th scope="row">Total promised</th><td className="num">{lkr(bt.total_promised)}</td><td /><td className="small muted">last week and every week before, by first promised date</td></tr>
           </tbody>
         </table>
       </div>
@@ -318,6 +437,8 @@ export default function FollowUpReview() {
       {R && (
         <>
           <Summary t={R.totals} R={R} />
+          {R.overdue_totals && <OverdueSplit R={R} />}
+          {R.broken_totals && <Broken R={R} />}
           <Group kind="last_week" title="Due last week" sub={`Promised for ${weekLong(R.last_start)}, and what has come in.`} rows={cat('last_week')} canClose={canClose} onChanged={load}
             empty="No promises were due last week." />
           <Group kind="carried" title="Carried forward" sub="First promised before last week and still owing at the start of this week. They stay here until collected, given a new date or closed."

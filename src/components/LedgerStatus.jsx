@@ -20,7 +20,7 @@ export default function LedgerStatus({ status, customer = false, incomplete = fa
           The upload starts on {fmtDate(status.first_posting)}, but {customer ? "some of this customer's entries apply" : `${Number(status.orphans).toLocaleString()} of its entries apply`} to invoices or payments posted before that,
           so {incomplete ? 'its balance and aging are' : 'their balances and aging are'} not right. Export Detailed Customer Ledger Entries with no Posting Date filter. {upload}</p>
       )}
-      {Number(status.no_due_date) > 0 && <p><strong>{Number(status.no_due_date).toLocaleString()} entries have no due date yet</strong> (uploaded before the aging was added), so they age from their posting date. Upload the detailed ledger again. {upload}</p>}
+      {Number(status.no_due_date) > 0 && <p><strong>{Number(status.no_due_date).toLocaleString()} {Number(status.no_due_date) === 1 ? 'entry has' : 'entries have'} no due date yet</strong> (uploaded before the aging was added), so {Number(status.no_due_date) === 1 ? 'it ages' : 'they age'} from {Number(status.no_due_date) === 1 ? 'its' : 'their'} posting date. Upload the detailed ledger again. {upload}</p>}
     </div>
   );
 }

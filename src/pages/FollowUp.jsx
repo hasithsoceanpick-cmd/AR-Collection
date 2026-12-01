@@ -8,6 +8,7 @@ import { PROMISE, ACTIVE, dmy, outcomeLabel, channelLabel, addDays, daysBetween,
 import LedgerStatus from '../components/LedgerStatus';
 import NotesList from '../components/NotesList';
 import InvoiceNotes from '../components/InvoiceNotes';
+import { writeXlsx, boardTable, COMPANY } from '../lib/xlsxStyled';
 
 const OVERDUE = BUCKETS.filter((b) => b.key !== 'not_due');
 
@@ -35,6 +36,108 @@ function OverdueCell({ r }) {
       </span>
       <span className="muted small">oldest {r.oldest} day{r.oldest === 1 ? '' : 's'}{!zero(r.over90) ? ` · 90+ ${lkr(r.over90)}` : ''}</span>
     </>
+  );
+}
+
+const KIND = { cheque: 'Cheque', transfer: 'Transfer', card: 'Card', cash: 'Cash', payhere: 'PayHere' };
+const BOX_TITLE = { overdue: 'Overdue invoices', net: 'Net to chase, customer by customer', on_way: 'Money on its way', disputed: 'Disputed', action: 'Next action due' };
+
+// The list behind a box: every line adds up to the box above it, for the customers shown.
+function BoxList({ box, shown, details, t, filterText, onClose }) {
+  const nos = new Set(shown.map((r) => r.customer_no));
+  const name = Object.fromEntries(shown.map((r) => [r.customer_no, r.name]));
+  const cust = (no) => <><Link to={`/customer/${encodeURIComponent(no)}#follow-up`}>{name[no] ?? no}</Link><div className="muted small">{no}</div></>;
+  const sum = (list, k) => list.reduce((a, x) => a + Number(x[k] ?? 0), 0);
+  let head; let body; let foot; let excel; let note = null;
+  if (box === 'overdue') {
+    const list = (details?.invoices ?? []).filter((x) => nos.has(x.customer_no));
+    head = ['Customer', 'Invoice', 'Invoice date', 'Due', 'Days late', 'Overdue', 'Promise running', 'Broken', 'No promise'];
+    body = list.map((x) => [cust(x.customer_no), x.document_no, dmy(x.posting_date), dmy(x.due_date), x.days_late, lkr(x.remaining), zero(x.running) ? '–' : lkr(x.running), zero(x.broken) ? '–' : lkr(x.broken), zero(x.none) ? '–' : lkr(x.none)]);
+    foot = ['Total', `${list.length} invoices`, '', '', '', lkr(sum(list, 'remaining')), lkr(sum(list, 'running')), lkr(sum(list, 'broken')), lkr(sum(list, 'none'))];
+    excel = { cols: [['Customer', 'text', 28], ['No.', 'text', 10], ['Invoice', 'text', 14], ['Invoice date', 'date', 11], ['Due', 'date', 11], ['Days late', 'int', 9], ['Overdue', 'money', 15], ['Promise running', 'money', 15], ['Broken', 'money', 15], ['No promise', 'money', 15]],
+      rows: list.map((x) => [name[x.customer_no] ?? x.customer_no, x.customer_no, x.document_no, x.posting_date, x.due_date, x.days_late, x.remaining, x.running, x.broken, x.none]) };
+  } else if (box === 'net') {
+    const list = shown.map((r) => ({ ...r, raw: Number(r.overdue) - Number(r.on_way) + Number(r.credits) - Number(r.disputed) }));
+    const floored = list.filter((r) => r.raw < -0.005);
+    head = ['Customer', 'Overdue', 'Money on its way', 'Unapplied credits', 'Disputed', 'Net to chase'];
+    body = list.map((r) => [cust(r.customer_no), lkr(r.overdue), zero(r.on_way) ? '–' : `−${lkr(r.on_way)}`, zero(r.credits) ? '–' : lkr(r.credits), zero(r.disputed) ? '–' : `−${lkr(r.disputed)}`,
+      <>{lkr(r.net)}{r.raw < -0.005 && <div className="muted small">{lkr(r.raw)} → 0</div>}</>]);
+    foot = ['Total', lkr(sum(list, 'overdue')), `−${lkr(sum(list, 'on_way'))}`, lkr(sum(list, 'credits')), `−${lkr(sum(list, 'disputed'))}`, lkr(sum(list, 'net'))];
+    if (floored.length) note = `${floored.length} customer${floored.length === 1 ? ' has' : 's have'} more on the way or in credit than overdue (LKR ${lkr(-floored.reduce((a, r) => a + r.raw, 0))} in all); each counts as 0, not below.`;
+    excel = { cols: [['Customer', 'text', 30], ['No.', 'text', 10], ['Overdue', 'money', 15], ['Money on its way', 'money', 15], ['Unapplied credits', 'money', 15], ['Disputed', 'money', 15], ['Net to chase', 'money', 15]],
+      rows: list.map((r) => [r.name, r.customer_no, r.overdue, -Number(r.on_way), r.credits, -Number(r.disputed), r.net]) };
+  } else if (box === 'on_way') {
+    const list = (details?.on_way ?? []).filter((x) => nos.has(x.customer_no));
+    head = ['Customer', 'Receipt', 'Type', 'Status', 'Recorded', 'By', 'BC document', 'Amount'];
+    body = list.map((x) => [cust(x.customer_no), x.src === 'collection' ? <Link to={`/c/${x.id}`}>{x.ref}</Link> : x.ref, KIND[x.kind] ?? x.kind, x.status, dmy(x.at), x.by ?? '', (x.docs ?? []).join(', ') || '–', lkr(x.amount)]);
+    foot = ['Total', `${list.length} receipts`, '', '', '', '', '', lkr(sum(list, 'amount'))];
+    note = 'Receipts in the app not in BC yet, parked transfers, card, cash and PayHere. A BC number means it was exported but isn’t in the latest ledger upload.';
+    excel = { cols: [['Customer', 'text', 28], ['No.', 'text', 10], ['Receipt', 'text', 14], ['Type', 'text', 10], ['Status', 'text', 12], ['Recorded', 'date', 11], ['By', 'text', 12], ['BC document', 'text', 16], ['Amount', 'money', 15]],
+      rows: list.map((x) => [name[x.customer_no] ?? x.customer_no, x.customer_no, x.ref, KIND[x.kind] ?? x.kind, x.status, x.at?.slice(0, 10), x.by, (x.docs ?? []).join(', '), x.amount]) };
+  } else if (box === 'disputed') {
+    const list = (details?.disputes ?? []).filter((x) => nos.has(x.customer_no));
+    const capped = shown.map((r) => ({ r, d: sum(list.filter((x) => x.customer_no === r.customer_no), 'counted') })).filter(({ r, d }) => d - Number(r.disputed) > 0.005);
+    head = ['Customer', 'Invoices', 'Reason', 'With', 'Opened', 'Disputed', 'Counted (overdue on it)'];
+    body = [...list.map((x) => [cust(x.customer_no), (x.invoices ?? []).join(', ') || '–', x.reason.replace(/_/g, ' '), x.owner_role, dmy(x.opened), lkr(x.amount), lkr(x.counted)]),
+      ...capped.map(({ r, d }) => [cust(r.customer_no), '', 'Capped at the customer’s overdue', '', '', '', `−${lkr(d - Number(r.disputed))}`])];
+    foot = ['Total', `${list.length} disputes`, '', '', '', lkr(sum(list, 'amount')), lkr(sum(shown, 'disputed'))];
+    note = 'A dispute counts the overdue amount on its invoices, up to the disputed amount.';
+    excel = { cols: [['Customer', 'text', 28], ['No.', 'text', 10], ['Invoices', 'text', 18], ['Reason', 'text', 16], ['With', 'text', 10], ['Opened', 'date', 11], ['Disputed', 'money', 15], ['Counted', 'money', 15]],
+      rows: [...list.map((x) => [name[x.customer_no] ?? x.customer_no, x.customer_no, (x.invoices ?? []).join(', '), x.reason.replace(/_/g, ' '), x.owner_role, x.opened?.slice(0, 10), x.amount, x.counted]),
+        ...capped.map(({ r, d }) => [r.name, r.customer_no, '', 'Capped at overdue', '', null, null, -(d - Number(r.disputed))])] };
+  } else {
+    const due = shown.filter((r) => r.next_action_on && r.next_action_on <= t);
+    const broken = (details?.broken ?? []).filter((x) => nos.has(x.customer_no));
+    head = ['Customer', 'Next action', 'Last contact', 'Owner', 'Overdue', 'Net to chase'];
+    body = due.map((r) => [cust(r.customer_no), dmy(r.next_action_on), r.last_contact ? `${dmy(r.last_contact.at.slice(0, 10))} · ${outcomeLabel(r.last_contact.outcome)}` : 'Never', r.owner ?? 'Unassigned', lkr(r.overdue), lkr(r.net)]);
+    foot = ['Total', `${due.length} customers`, '', '', lkr(sum(due, 'overdue')), lkr(sum(due, 'net'))];
+    excel = { cols: [['Customer', 'text', 30], ['No.', 'text', 10], ['Next action', 'date', 11], ['Last contact', 'date', 11], ['Owner', 'text', 14], ['Overdue', 'money', 15], ['Net to chase', 'money', 15]],
+      rows: due.map((r) => [r.name, r.customer_no, r.next_action_on, r.last_contact?.at?.slice(0, 10), r.owner ?? 'Unassigned', r.overdue, r.net]),
+      extra: { name: 'Broken promises', title: 'Broken promises in the last 60 days', cols: [['Customer', 'text', 30], ['No.', 'text', 10], ['Invoices', 'text', 18], ['Made', 'date', 11], ['By', 'text', 12], ['Promised date', 'date', 11], ['Promised', 'money', 15], ['Received', 'money', 15], ['Short', 'money', 15]],
+        rows: broken.map((x) => [name[x.customer_no] ?? x.customer_no, x.customer_no, (x.invoices ?? []).join(', '), x.made_on, x.by, x.promised_on, x.amount, x.received, Number(x.amount) - Number(x.received)]) } };
+    note = broken.length ? (
+      <>
+        <strong>Broken promises in the last 60 days ({broken.length})</strong>
+        <ul className="fu-boxbroken">{broken.map((x) => <li key={x.id}><Link to={`/customer/${encodeURIComponent(x.customer_no)}#follow-up`}>{name[x.customer_no] ?? x.customer_no}</Link>
+          {' '}LKR {lkr(x.amount)} by {dmy(x.promised_on)}, LKR {lkr(x.received)} in{(x.invoices ?? []).length ? ` · ${x.invoices.join(', ')}` : ''}</li>)}</ul>
+      </>) : null;
+  }
+  async function download() {
+    const sub = `As at ${dmy(t)} · ${filterText}`;
+    const sheets = [boardTable({ name: BOX_TITLE[box].slice(0, 31), title: BOX_TITLE[box], sub, cols: excel.cols, rows: excel.rows })];
+    if (excel.extra) sheets.push(boardTable({ name: excel.extra.name, title: excel.extra.title, sub, cols: excel.extra.cols, rows: excel.extra.rows }));
+    await writeXlsx(`AR follow-up - ${BOX_TITLE[box]} ${t}.xlsx`, sheets, { title: BOX_TITLE[box], company: COMPANY });
+  }
+  const numFrom = box === 'overdue' ? 4 : box === 'net' ? 1 : box === 'on_way' ? 7 : box === 'disputed' ? 5 : 4;
+  return (
+    <div className="mi-card fu-boxlist">
+      <div className="mi-head"><div><h2>{BOX_TITLE[box]}</h2><span className="muted small">Adds up to the box above · {filterText}</span></div>
+        <div className="btn-row"><button type="button" className="btn small" onClick={download} disabled={!details && box !== 'net' && box !== 'action'}>Download Excel</button>
+          <button type="button" className="link small" onClick={onClose}>Close</button></div></div>
+      {!details && box !== 'net' ? <p className="muted fu-pad">Loading…</p> : (
+        <div className="table-wrap flat">
+          <table className="table fu-table">
+            <thead><tr>{head.map((h, i) => <th key={h} className={i >= numFrom ? 'num' : ''}>{h}</th>)}</tr></thead>
+            <tbody>{body.length ? body.map((cells, ri) => <tr key={ri}>{cells.map((c, i) => <td key={i} data-label={head[i]} className={i >= numFrom ? 'num' : ''}>{c}</td>)}</tr>)
+              : <tr><td colSpan={head.length} className="muted">Nothing here.</td></tr>}</tbody>
+            <tfoot><tr>{foot.map((c, i) => (i === 0 ? <th key={i} scope="row">{c}</th> : <td key={i} className={i >= numFrom ? 'num' : ''}><strong>{c}</strong></td>))}</tr></tfoot>
+          </table>
+        </div>
+      )}
+      {note && <div className="fu-pad small">{note}</div>}
+    </div>
+  );
+}
+
+// Customers finance has taken off AR follow-up, with why.
+function HiddenList({ list }) {
+  if (!list?.length) return null;
+  return (
+    <details className="notice fu-hidden">
+      <summary><strong>{list.length} customer{list.length === 1 ? ' is' : 's are'} hidden from AR follow-up</strong>: not followed up, and left out of every total here. Unhide on the customer&apos;s page.</summary>
+      <ul>{list.map((c) => <li key={c.customer_no}><Link to={`/customer/${encodeURIComponent(c.customer_no)}#follow-up`}>{c.name}</Link>
+        <span className="muted small"> {c.customer_no} · overdue {lkr(c.overdue)} · {c.reason} ({c.by ?? 'set up'}, {dmy(c.at.slice(0, 10))})</span></li>)}</ul>
+    </details>
   );
 }
 
@@ -72,6 +175,9 @@ export default function FollowUp({ staff = false }) {
   const [owner, setOwner] = useSticky('owner', '');
   const [quick, setQuick] = useSticky('quick', 'all');
   const [showSettings, setShowSettings] = useState(false);
+  const [box, setBox] = useState('');              // the box whose list is open
+  const [details, setDetails] = useState(null);    // invoices, receipts, disputes, broken promises behind the boxes
+  const [hidden, setHidden] = useState([]);
   const [open, setOpen] = useState(() => new Set());   // customers whose invoice lines are showing
   const setRow = (no, patch) => setData((d) => ({ ...d, rows: d.rows.map((x) => (x.customer_no === no ? { ...x, ...patch } : x)) }));
   const flipOpen = (no) => setOpen((s) => { const n = new Set(s); if (n.has(no)) n.delete(no); else n.add(no); return n; });
@@ -79,10 +185,12 @@ export default function FollowUp({ staff = false }) {
   const load = useCallback(async () => {
     try {
       rpc('cc_ar_tick').then(() => reloadToday?.()).catch(() => {});
-      setData(await rpc('cc_ar_worklist', staff ? { p_as_at: null, p_staff: true } : { p_as_at: null })); setError('');
+      setData(await rpc('cc_ar_worklist', staff ? { p_as_at: null, p_staff: true } : { p_as_at: null })); setError(''); setDetails(null);
     } catch (e) { setError(e.message); }
   }, [reloadToday, staff]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (box && !details) rpc('cc_ar_worklist_details', { p_staff: staff }).then(setDetails).catch((e) => setError(e.message)); }, [box, details, staff]);
+  useEffect(() => { if (!staff && data?.tie) rpc('cc_ar_hidden_list').then(setHidden).catch(() => setHidden([])); }, [staff, data]);
 
   const rows = useMemo(() => data?.rows ?? [], [data]);
   const t = data?.today;
@@ -98,8 +206,11 @@ export default function FollowUp({ staff = false }) {
     && (!qt.test || qt.test(r, t)));
   const sum = (k, list = shown) => list.reduce((a, r) => a + Number(r[k] || 0), 0);
   const unassigned = rows.filter((r) => !r.owner_id).length;
-  const actionsDue = rows.filter((r) => r.next_action_on && r.next_action_on <= t).length;
-  const brokenN = rows.filter((r) => r.broken_60 > 0).length;
+  const actionsDue = shown.filter((r) => r.next_action_on && r.next_action_on <= t).length;
+  const brokenN = shown.filter((r) => r.broken_60 > 0).length;
+  const filtered = shown.length !== rows.length;
+  const filterText = [q.trim() && `search “${q.trim()}”`, seg, owner && (owner === 'none' ? 'unassigned' : owners.find(([id]) => id === owner)?.[1]),
+    quick !== 'all' && QUICK.find((x) => x.key === quick)?.label].filter(Boolean).join(' · ') || 'every customer on the list';
 
   const title = staff ? 'Staff purchases' : 'AR follow-up';
   if (!data && !error) return <section className="wide"><h1>{title}</h1><p className="muted">Loading…</p></section>;
@@ -122,22 +233,31 @@ export default function FollowUp({ staff = false }) {
       {showSettings && <Settings data={data} onDone={async () => { setShowSettings(false); await load(); }} />}
       <LedgerStatus status={data.status} />
 
-      <div className="kpis fu-kpis">
-        <div><small>Overdue</small><span>{lkr(sum('overdue', rows))}</span><small>{rows.length} customer{rows.length === 1 ? '' : 's'}</small></div>
-        <div className="fu-net"><small>Net to chase</small><span>{lkr(sum('net', rows))}</span><small>after money on its way, credits, disputes</small></div>
-        <div><small>Money on its way</small><span>{lkr(sum('on_way', rows))}</span><small>{rows.reduce((a, r) => a + r.on_way_n, 0)} receipts not in BC yet</small></div>
-        <div><small>Disputed</small><span>{lkr(sum('disputed', rows))}</span><small>{(() => { const n = rows.filter((r) => r.disputes_n > 0).length; return `${n} customer${n === 1 ? '' : 's'}`; })()}</small></div>
-        <div className={actionsDue ? 'fu-due' : ''}><small>Next action due</small><span>{actionsDue}</span><small>{brokenN} with a broken promise</small></div>
+      <div className="kpis fu-kpis fu-boxes">
+        {[
+          ['overdue', 'Overdue', lkr(sum('overdue')), `${shown.length} customer${shown.length === 1 ? '' : 's'}`, ''],
+          ['net', 'Net to chase', lkr(sum('net')), 'after money on its way, credits, disputes', 'fu-net'],
+          ['on_way', 'Money on its way', lkr(sum('on_way')), `${shown.reduce((a, r) => a + r.on_way_n, 0)} receipts not in BC yet`, ''],
+          ['disputed', 'Disputed', lkr(sum('disputed')), (() => { const n = shown.filter((r) => r.disputes_n > 0).length; return `${n} customer${n === 1 ? '' : 's'}`; })(), ''],
+          ['action', 'Next action due', actionsDue, `${brokenN} with a broken promise`, actionsDue ? 'fu-due' : ''],
+        ].map(([k, label, v, small, cls]) => (
+          <button key={k} type="button" className={`${cls}${box === k ? ' on' : ''}`} aria-expanded={box === k} onClick={() => setBox(box === k ? '' : k)}
+            title={`Show the list behind ${label}`}><small>{label}</small><span>{v}</span><small>{small}</small></button>
+        ))}
       </div>
+      {filtered && <p className="muted small fu-filtered">The boxes show the customers listed below: {filterText}.</p>}
+      {box && <BoxList box={box} shown={shown} details={details} t={t} filterText={filterText} onClose={() => setBox('')} />}
 
       {tie && (
         <p className="fu-tie muted small">
           Ties to <Link to={`/aging?asAt=${data.as_at}`}>Customer aging</Link> as at {dmy(data.as_at)}: overdue LKR {lkr(tie.aging.overdue)} = {lkr(tie.listed.overdue)} on this list
           {!zero(tie.retail.overdue) && <> + {lkr(tie.retail.overdue)} retail customers under {data.settings.retail_overdue_days} days ({tie.retail.customers})</>}
           {!zero(tie.no_group.overdue) && <> + {lkr(tie.no_group.overdue)} needing a posting group ({tie.no_group.customers})</>}
-          {tie.staff && !zero(tie.staff.overdue) && <> + {lkr(tie.staff.overdue)} on <Link to="/followup/staff">staff purchases</Link> ({tie.staff.customers})</>}.
+          {tie.staff && !zero(tie.staff.overdue) && <> + {lkr(tie.staff.overdue)} on <Link to="/followup/staff">staff purchases</Link> ({tie.staff.customers})</>}
+          {tie.hidden && !zero(tie.hidden.overdue) && <> + {lkr(tie.hidden.overdue)} not followed up ({tie.hidden.customers})</>}.
         </p>
       )}
+      {!staff && <HiddenList list={hidden} />}
       {!staff && data.no_group?.length > 0 && (
         <details className="notice fu-nogroup">
           <summary><strong>{data.no_group.length} customer{data.no_group.length === 1 ? ' has' : 's have'} no posting group in BC</strong> and {data.no_group.length === 1 ? 'is' : 'are'} kept off the list. Give {data.no_group.length === 1 ? 'it' : 'them'} one in BC and upload the customer list again.</summary>

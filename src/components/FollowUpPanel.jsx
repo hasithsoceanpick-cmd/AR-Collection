@@ -297,6 +297,44 @@ function CustomerProfile({ data, onDone }) {
   );
 }
 
+// Finance takes a customer off AR follow-up (not followed up: group company, legal, written off…) or puts it back.
+function HideControl({ c, finance, onDone }) {
+  const [open, setOpen] = useState(false);
+  const [why, setWhy] = useState('');
+  const [info, setInfo] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const hidden = c.scope === 'hidden';
+  useEffect(() => {
+    if (hidden && finance) rpc('cc_ar_hidden_list').then((l) => setInfo(l.find((x) => x.customer_no === c.customer_no) ?? null)).catch(() => {});
+  }, [hidden, finance, c.customer_no]);
+  async function go(e) {
+    e.preventDefault(); setBusy(true); setError('');
+    try {
+      if (hidden) await rpc('cc_ar_unhide', { p_customer_no: c.customer_no, p_reason: why || null });
+      else await rpc('cc_ar_hide', { p_customer_no: c.customer_no, p_reason: why });
+      setOpen(false); setWhy(''); await onDone();
+    } catch (x) { setError(x.message); } finally { setBusy(false); }
+  }
+  if (!hidden && (!finance || c.scope !== 'local')) return null;
+  return (
+    <div className={hidden ? 'notice fu-pad fu-hidden-note' : 'fu-pad fu-hide'}>
+      {hidden && <p><strong>Hidden from AR follow-up</strong>{info ? <>: {info.reason} <span className="muted small">({info.by ?? 'set up'}, {dmy(info.at.slice(0, 10))})</span></> : null}.
+        It isn&apos;t on the Worklist, the Weekly review or their totals. It stays on Customer aging.</p>}
+      {finance && !open && <button type="button" className="link small" onClick={() => setOpen(true)}>{hidden ? 'Put it back on AR follow-up' : 'Hide from AR follow-up…'}</button>}
+      {open && (
+        <form className="rv-close" onSubmit={go}>
+          <input value={why} onChange={(e) => setWhy(e.target.value)} maxLength={300} autoFocus
+            placeholder={hidden ? 'Why it is back (optional)' : 'Why it isn’t followed up (shown on the Worklist)'} aria-label={hidden ? 'Why it is back' : 'Why it is hidden'} />
+          <button type="submit" className="btn small primary" disabled={busy || (!hidden && why.trim().length < 5)}>{busy ? 'Saving…' : hidden ? 'Put it back' : 'Hide'}</button>
+          <button type="button" className="link small" onClick={() => setOpen(false)} disabled={busy}>Cancel</button>
+          {error && <span className="error small">{error}</span>}
+        </form>
+      )}
+    </div>
+  );
+}
+
 export default function FollowUpPanel({ customerNo }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -343,7 +381,7 @@ export default function FollowUpPanel({ customerNo }) {
         <div>
           <h2>Follow-up</h2>
           <span className="muted small">
-            {c.scope !== 'local' ? 'Not on the follow-up list' : c.owner ? <>Owner: <strong>{c.owner}</strong>{c.owner_source === 'bc' ? ` (BC salesperson ${c.salesperson_code})` : ''}</> : 'No owner yet'}
+            {c.scope === 'hidden' ? 'Hidden from AR follow-up' : c.scope !== 'local' ? 'Not on the follow-up list' : c.owner ? <>Owner: <strong>{c.owner}</strong>{c.owner_source === 'bc' ? ` (BC salesperson ${c.salesperson_code})` : ''}</> : 'No owner yet'}
           </span>
         </div>
         <div className="row fu-head-act">
@@ -353,6 +391,7 @@ export default function FollowUpPanel({ customerNo }) {
         </div>
       </div>
 
+      <HideControl c={c} finance={!!data.can.profile} onDone={load} />
       {c.scope === 'no_group' && <p className="notice fu-pad">This customer has no posting group in BC, so it isn't on the follow-up list. Give it one in BC and upload the customer list again.</p>}
       <div className="fu-flags fu-pad">
         {!c.terms && <span className="pill warn">No credit terms in the app or BC</span>}

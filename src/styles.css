@@ -1615,3 +1615,34 @@ button.rec-row[aria-expanded="true"] { background: #FFF6E8; box-shadow: inset 3p
   .rv-complete-btn { margin-left: 0; }
   .rv-tile strong { font-size: 1.15rem; }
 }
+
+/* Weekly review: overdue by promise, broken promises */
+.rv-split-bar { display: flex; height: 12px; margin: 0 1rem 0.75rem; border-radius: 6px; overflow: hidden; background: var(--rule); gap: 2px; }
+.rv-split-bar i { display: block; min-width: 2px; }
+.rv-split-bar .rv-running { background: #1baf7a; }
+.rv-split-bar .rv-broken { background: #e34948; }
+.rv-split-bar .rv-none { background: #eda100; }
+.rv-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0.6rem; padding: 0 1rem; }
+.rv-part { display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; padding: 0.7rem 0.9rem; text-align: left; cursor: pointer;
+  background: var(--surface); border: 1px solid var(--rule); border-left-width: 4px; border-radius: var(--radius); font: inherit; color: inherit; }
+.rv-part strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.rv-part.ok { border-left-color: #1baf7a; } .rv-part.bad { border-left-color: #e34948; } .rv-part.warn { border-left-color: #eda100; }
+.rv-part.on { box-shadow: 0 0 0 2px var(--navy, #1d2a5b); }
+.rv-broken-table .rv-indent th { padding-left: 2rem; font-weight: 400; }
+.rv-broken-lines { margin: 0.25rem 0 0.75rem; background: var(--surface); }
+.rv-broken-lines th, .rv-broken-lines td { font-size: 0.85rem; }
+
+/* Worklist: each box opens the list behind it */
+.fu-boxes > button { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius); padding: 0.8rem 1rem; display: flex; flex-direction: column;
+  align-items: flex-start; text-align: left; font: inherit; font-size: 0.9375rem; color: inherit; cursor: pointer; }
+.fu-boxes > button:hover { border-color: var(--navy, #1d2a5b); }
+.fu-boxes > button.on { box-shadow: 0 0 0 2px var(--navy, #1d2a5b); }
+.fu-boxes > button:focus-visible { outline: 2px solid var(--navy, #1d2a5b); outline-offset: 2px; }
+.fu-boxes > button.fu-net { border-top: 3px solid var(--navy); }
+.fu-boxes > button.fu-due span { color: var(--red); }
+.fu-filtered { margin: -0.75rem 0 1rem; }
+.fu-boxlist { margin-bottom: 1.25rem; }
+.fu-boxlist .mi-head { align-items: flex-start; }
+.fu-boxbroken { margin: 0.35rem 0 0; padding-left: 1.1rem; }
+.fu-hidden ul, .fu-nogroup ul { margin: 0.5rem 0 0; }
+.fu-hidden-note p { margin: 0 0 0.35rem; }
