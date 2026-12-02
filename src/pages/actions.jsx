@@ -4,6 +4,7 @@ import { supabase, rpc, uploadPhoto, db } from '../lib/supabase';
 import BankLinePicker from '../components/BankLinePicker';
 import StatementView from '../components/StatementView';
 import { lkr, todayISO, fmtDate } from '../lib/format';
+import { notReady as notReadyC } from '../lib/workflow';
 import PhotoInput from '../components/PhotoInput';
 import InvoicePicker from '../components/InvoicePicker';
 import CustomerPicker from '../components/CustomerPicker';
@@ -25,7 +26,7 @@ function useAction(onDone) {
 export function AssignPanel({ c, onDone }) {
   const [drivers, setDrivers] = useState([]);
   const [driver, setDriver] = useState(c.driver_id ?? '');
-  const [date, setDate] = useState(c.collection_date ?? todayISO());
+  const [date, setDate] = useState(c.collection_date ?? (c.cheque_ready_on && c.cheque_ready_on > todayISO() ? c.cheque_ready_on : todayISO()));
   const [note, setNote] = useState(c.instructions ?? '');
   const [open, setOpen] = useState(c.status === 'submitted');
   const { busy, error, run } = useAction(onDone);
@@ -43,6 +44,7 @@ export function AssignPanel({ c, onDone }) {
     <form className="action" onSubmit={(e) => { e.preventDefault(); run(() => rpc('cc_assign', {
       p_id: c.id, p_driver: driver, p_date: date, p_instructions: note })); }}>
       <h2>{c.status === 'assigned' ? 'Change driver or date' : 'Send a driver'}</h2>
+      {c.status === 'submitted' && c.cheque_ready_on && <p className="hint">Sales says the cheque is ready from <strong>{fmtDate(c.cheque_ready_on)}</strong>.</p>}
       <div className="grid2">
         <label className="field"><span className="flabel">Driver</span>
           <select required value={driver} onChange={(e) => setDriver(e.target.value)}>
@@ -74,6 +76,8 @@ export function CollectPanel({ c, onDone, asFinance }) {
   const [list, setList] = useState([{ ...blankCheque(), amount: String(c.expected_amount) }]);
   const [note, setNote] = useState('');
   const [problem, setProblem] = useState(null); // null = hidden, string = open
+  const [notReady, setNotReady] = useState(null); // null = hidden, string = open
+  const [readyOn, setReadyOn] = useState('');
   const [progress, setProgress] = useState('');
   const [show, setShow] = useState(!asFinance);
   const nav = useNavigate();
@@ -104,13 +108,34 @@ export function CollectPanel({ c, onDone, asFinance }) {
     <div className="action quiet"><button className="btn" onClick={() => setShow(true)}>Record the collection myself</button></div>
   );
 
+  if (notReady !== null) return (
+    <form className="action" onSubmit={(e) => { e.preventDefault(); run(async () => {
+      await rpc('cc_cheque_not_ready', { p_id: c.id, p_note: notReady, p_ready_on: readyOn || null });
+      if (!asFinance) nav('/');
+    }); }}>
+      <h2>Cheque not ready</h2>
+      <p className="hint">It goes back to Sales to follow up with the customer, and comes off your list. Finance is told too.</p>
+      <label className="field"><span className="flabel">What did the customer say?</span>
+        <textarea rows="3" required value={notReady} onChange={(e) => setNotReady(e.target.value)} placeholder="Signatory is abroad; cheque will be signed next week" />
+      </label>
+      <label className="field"><span className="flabel">When will it be ready? (if they said)</span>
+        <input type="date" min={todayISO()} value={readyOn} onChange={(e) => setReadyOn(e.target.value)} />
+      </label>
+      {error && <p className="error">{error}</p>}
+      <div className="row">
+        <button className="btn primary" disabled={busy || !notReady.trim()}>{busy ? 'Sending…' : 'Send back to Sales'}</button>
+        <button type="button" className="btn ghost" onClick={() => setNotReady(null)}>Back</button>
+      </div>
+    </form>
+  );
+
   if (problem !== null) return (
     <form className="action" onSubmit={(e) => { e.preventDefault(); run(async () => {
       await rpc('cc_report_problem', { p_id: c.id, p_note: problem });
       if (!asFinance) nav('/');
     }); }}>
       <h2>Couldn't collect</h2>
-      <p className="hint">This goes back to finance to rearrange. Sales will be told too.</p>
+      <p className="hint">This goes back to finance to rearrange, for example the shop was closed or no one was there. Sales will be told too. If the cheque simply isn't ready, use <button type="button" className="link" onClick={() => { setProblem(null); setNotReady(''); }}>Cheque not ready</button> instead.</p>
       <label className="field"><span className="flabel">What happened?</span>
         <textarea rows="3" required value={problem} onChange={(e) => setProblem(e.target.value)} placeholder="Customer said the cheque will be ready on Monday" />
       </label>
@@ -126,6 +151,7 @@ export function CollectPanel({ c, onDone, asFinance }) {
     <form className="action" onSubmit={submit}>
       <h2>{asFinance ? 'Record the collection' : 'Collect the cheques'}</h2>
       <p className="hint">Check each cheque's amount against LKR {lkr(c.expected_amount)} and photograph it.</p>
+      {!asFinance && <p className="hint small">Cheque not ready? <button type="button" className="link" onClick={() => setNotReady('')}>Tell Sales</button></p>}
       {list.map((q, i) => (
         <fieldset key={q.key} className="cheque-entry">
           <legend>Cheque {list.length > 1 ? i + 1 : ''}</legend>
@@ -162,6 +188,7 @@ export function CollectPanel({ c, onDone, asFinance }) {
       {error && <p className="error">{error}</p>}
       <div className="row">
         <button className="btn primary" disabled={busy}>Save collection</button>
+        <button type="button" className="btn ghost" onClick={() => setNotReady('')}>Cheque not ready</button>
         <button type="button" className="btn ghost" onClick={() => setProblem('')}>Couldn't collect</button>
       </div>
     </form>
@@ -568,6 +595,34 @@ export function SendBackPanel({ c, onDone, startOpen = false, onCancel }) {
 
 // Sales — correct a receipt finance sent back (or a rejected cheque collection) and send it back.
 // Customer, invoices and instructions; the expected amount (cheque, before collection) or the amount (cash).
+// Sales (or finance): the customer's cheque is ready. Back to finance to send a driver, from the ready date.
+export function ChequeReadyPanel({ c, onDone, asFinance = false, hint = '' }) {
+  const [open, setOpen] = useState(false);
+  const [date, setDate] = useState(c.cheque_ready_on && c.cheque_ready_on > todayISO() ? c.cheque_ready_on : todayISO());
+  const [note, setNote] = useState('');
+  const { busy, error, run } = useAction(onDone);
+  if (!open) return (
+    <div className={asFinance ? 'action quiet' : 'row'}>
+      <button type="button" className={asFinance ? 'btn' : 'btn primary'} onClick={() => setOpen(true)}>The cheque is ready</button>
+      {hint && <span className="hint">{hint}</span>}
+    </div>
+  );
+  return (
+    <form className={asFinance ? 'action' : 'stack'} onSubmit={(e) => { e.preventDefault(); run(() => rpc('cc_cheque_ready', { p_id: c.id, p_ready_on: date || null, p_note: note })); }}>
+      {asFinance && <h2>The cheque is ready</h2>}
+      <label className="field"><span className="flabel">Ready to collect from</span>
+        <input type="date" required min={todayISO()} value={date} onChange={(e) => setDate(e.target.value)} /></label>
+      <label className="field"><span className="flabel">Note for finance (optional)</span>
+        <textarea rows="2" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Collect from Mr Perera after 2 pm" /></label>
+      {error && <p className="error">{error}</p>}
+      <div className="row">
+        <button className="btn primary" disabled={busy}>{busy ? 'Sending…' : asFinance ? 'Send for collection' : 'Send to finance'}</button>
+        <button type="button" className="btn ghost" onClick={() => setOpen(false)}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
 export function ResubmitPanel({ c, cheques = [], onDone }) {
   const [open, setOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -599,9 +654,23 @@ export function ResubmitPanel({ c, cheques = [], onDone }) {
   const posted = c.replaces_doc;
   const what = { transfer: 'transfer', card: 'card payment', cash: 'cash receipt', cheque: 'collection' }[c.kind] ?? 'receipt';
 
+  if (notReadyC(c) && !open && !deleting) return (
+    <div className="action reject-box not-ready-box">
+      <h2>Cheque not ready</h2>
+      <p className="quote">{c.reject_note}</p>
+      <p className="hint">The driver sent it back on {fmtDate(c.rejected_at)}{c.cheque_ready_on ? `; the customer said it will be ready on ${fmtDate(c.cheque_ready_on)}` : ''}.
+        {' '}Follow up with the customer; when the cheque is ready, tell finance and a driver is sent.</p>
+      <ChequeReadyPanel c={c} onDone={onDone} />
+      <div className="row">
+        <button type="button" className="btn ghost" onClick={() => setOpen(true)}>Change the invoices or amount</button>
+        {canDeleteSentBack(c) && <button type="button" className="btn ghost danger-text" onClick={() => setDeleting(true)}>Delete it</button>}
+      </div>
+    </div>
+  );
+
   return (
     <div className="action reject-box">
-      <h2>{c.reopened_at ? 'Reopened: correct it and send it again' : canDeleteSentBack(c) ? 'Sent back by finance: correct it, or delete it' : 'Sent back by finance: correct it and send it back'}</h2>
+      <h2>{notReadyC(c) ? 'Cheque not ready: change it and send it to finance' : c.reopened_at ? 'Reopened: correct it and send it again' : canDeleteSentBack(c) ? 'Sent back by finance: correct it, or delete it' : 'Sent back by finance: correct it and send it back'}</h2>
       <p className="quote">{c.reject_note}</p>
       {posted && <p className="hint">Finance reverses {posted} in Business Central; once you send this back it is exported again under a new number.</p>}
       {!open && !deleting && (

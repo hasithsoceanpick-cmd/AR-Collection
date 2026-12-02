@@ -7,9 +7,9 @@ const MapPicker = lazy(() => import('./MapPicker'));
 const directions = (lat, lng) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
 const same = (a, b) => a && b && Math.abs(Number(a.lat) - Number(b.lat)) < 0.00002 && Math.abs(Number(a.lng) - Number(b.lng)) < 0.00002;
 
-// The customer's one map pin: where they are, who set it, Directions; finance, Sales and the driver on a collection drop or move it.
+// The customer's one map pin: where they are, who set it, Directions; finance, Sales and drivers drop or move it.
 // from: a collection's own pin, offered as the customer's pin ({ lat, lng, id, ref }).
-export default function CustomerPin({ customerNo, from = null, title = 'Location' }) {
+export default function CustomerPin({ customerNo, from = null, title = 'Location', onSaved = null }) {
   const [p, setP] = useState(null);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(false);
@@ -23,7 +23,7 @@ export default function CustomerPin({ customerNo, from = null, title = 'Location
 
   async function save(lat, lng, collectionId = null) {
     setBusy(true); setError('');
-    try { setP(await rpc('cc_customer_pin_set', { p_customer_no: customerNo, p_lat: lat, p_lng: lng, p_collection_id: collectionId, p_note: null })); setEditing(false); }
+    try { setP(await rpc('cc_customer_pin_set', { p_customer_no: customerNo, p_lat: lat, p_lng: lng, p_collection_id: collectionId, p_note: null })); setEditing(false); onSaved?.(); }
     catch (e) { setError(e.message); } finally { setBusy(false); }
   }
   async function clear() {

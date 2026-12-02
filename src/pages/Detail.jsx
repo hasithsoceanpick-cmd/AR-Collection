@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { supabase, COLLECTION_SELECT, db, SCHEMA } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { lkr, ref, fmtDate, fmtDateTime, personName } from '../lib/format';
+import { notReady, shownStatus } from '../lib/workflow';
 import StatusStamp from '../components/StatusStamp';
 import Progress from '../components/Progress';
 import MapView, { directionsUrl } from '../components/MapView';
@@ -14,7 +15,7 @@ import Reminders from '../components/Reminders';
 import ReceiptFiles from '../components/ReceiptFiles';
 import {
   AssignPanel, CollectPanel, ReceivePanel, SplitPanel, CancelPanel, TransferReviewPanel, RelinkPanel, ReopenPanel, ReturnChequePanel,
-  RejectPanel, ResubmitPanel, REJECTABLE, ParkedMatchPanel, SendBackPanel, canSendBack, ReopenCancelledPanel, canReopenCancelled, RecordAgain,
+  RejectPanel, ResubmitPanel, ChequeReadyPanel, REJECTABLE, ParkedMatchPanel, SendBackPanel, canSendBack, ReopenCancelledPanel, canReopenCancelled, RecordAgain,
 } from './actions';
 import { useCardDraft, CardFacts, CardSetOffPanel, CardReviewPanel, CardReopenPanel } from './cardActions';
 
@@ -112,7 +113,7 @@ export default function Detail() {
           {c.amount_changed && <span className="slip-changed">Expected LKR {lkr(c.expected_amount)}. The amount changed at collection.</span>}
         </div>
         {c.invoice_refs && <p className="slip-memo">Settling {c.invoice_refs}</p>}
-        <div className="slip-stamp"><StatusStamp status={c.status} big /></div>
+        <div className="slip-stamp"><StatusStamp status={shownStatus(c)} big /></div>
       </div>
 
       <Progress status={c.status === 'rejected' ? c.rejected_from : c.status} kind={c.kind} />
@@ -134,7 +135,12 @@ export default function Detail() {
         </div>
       )}
       {c.status === 'relink' && <div className="notice">This transfer isn't linked to a bank line.</div>}
-      {c.status === 'rejected' && !(role === 'sales' && isCreator) && (
+      {notReady(c) && !(role === 'sales' && isCreator) && (
+        <div className="notice warn-notice">Cheque not ready: sent back to Sales on {fmtDate(c.rejected_at)}. {c.reject_note}
+          {c.cheque_ready_on ? ` The customer said it will be ready on ${fmtDate(c.cheque_ready_on)}.` : ''} Waiting for Sales to say the cheque is ready.</div>
+      )}
+      {notReady(c) && (isFinance || (role === 'sales' && !isCreator)) && <ChequeReadyPanel c={c} onDone={load} asFinance hint={isFinance ? 'If the customer told finance, send it for collection without waiting for Sales.' : 'As the customer\'s follow-up owner you can send it for collection.'} />}
+      {c.status === 'rejected' && !notReady(c) && !(role === 'sales' && isCreator) && (
         <div className="notice danger-notice">{c.reopened_at ? <>Reopened by Sales on {fmtDate(c.reopened_at)} after it was cancelled. Waiting for Sales to correct it and send it again.</>
           : <>Sent back to Sales by finance on {fmtDate(c.rejected_at)}: {c.reject_note}. Waiting for Sales to correct it and send it back.</>}
           {c.replaces_doc && <> Reverse <strong>{c.replaces_doc}</strong> in Business Central; the corrected receipt is exported under a new number.</>}</div>

@@ -13,6 +13,7 @@ import Account from './pages/Account';
 import CustomerData from './pages/CustomerData';
 import TransferForm from './pages/TransferForm';
 import Deposits from './pages/Deposits';
+import Pins from './pages/Pins';
 import Reports from './pages/Reports';
 import Bank from './pages/Bank';
 import Chat from './pages/Chat';
@@ -94,6 +95,7 @@ function Gate() {
         {['sales', 'finance', 'executive'].includes(role) && <Route path="customer-list" element={<CustomerList />} />}
         {['sales', 'finance', 'executive'].includes(role) && <Route path="customer/:no" element={<CustomerPage />} />}
         {(role === 'driver' || role === 'finance' || role === 'executive') && <Route path="deposits" element={<Deposits />} />}
+        {['driver', 'sales', 'finance'].includes(role) && <Route path="pins" element={<Pins />} />}
         {(role === 'finance' || role === 'executive') && (<>
           <Route path="analysis" element={<AnOverview />} />
           <Route path="analysis/customers" element={<AnCustomers />} />

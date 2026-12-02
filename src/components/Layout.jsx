@@ -40,6 +40,7 @@ export function navLinks(role, isAdmin = false) {
       { to: '/cash', label: s ? 'Cash handover' : 'Cash' }, { to: '/merchant', label: 'Merchant statements' },
       { to: '/payhere', label: s ? 'PayHere web payments' : 'PayHere' }, { to: '/not-in-bc', label: 'Not in BC yet' }] : []),
     ...(d || f ? [{ to: '/deposits', label: 'Deposits', main: true }] : []),
+    ...(d ? [{ to: '/pins', label: 'Customer pins', main: true }] : []),
     { to: '/reports', label: 'Reports', main: true },
     ...(s ? [{ to: '/customer-list', label: 'Customers', section: 'customers' }, { to: '/followup', label: 'AR follow-up', section: 'followup', count: ['ar_due', 'notes_due'] }] : []),
     ...(f ? [{ to: '/customer-list', label: 'Customers' }, { to: '/aging', label: 'Customer aging' }] : []),

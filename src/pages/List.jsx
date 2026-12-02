@@ -3,7 +3,7 @@ import { useSticky } from '../lib/sticky';
 import { Link, useSearchParams } from 'react-router-dom';
 import { supabase, COLLECTION_SELECT, db, SCHEMA, rpc } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
-import { isOpen, waitingOnMe, nextStepText, STATUS } from '../lib/workflow';
+import { isOpen, waitingOnMe, nextStepText, STATUS, shownStatus } from '../lib/workflow';
 import { lkr, ref, fmtDate, personName, daysAgo } from '../lib/format';
 import StatusStamp from '../components/StatusStamp';
 import { BACKUP_DUE_DAYS } from './Backup';
@@ -186,7 +186,7 @@ export default function List() {
                   {lkr(c.collected_amount ?? c.expected_amount)}
                   {c.amount_changed && <span className="flag" title="Collected amount differs from expected">changed</span>}
                 </span>
-                <StatusStamp status={c.status} />
+                <StatusStamp status={shownStatus(c)} />
               </div>
             </Link>
           </li>
