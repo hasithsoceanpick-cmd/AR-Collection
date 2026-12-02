@@ -8,6 +8,7 @@ import LedgerStatus from '../components/LedgerStatus';
 import StatusStamp from '../components/StatusStamp';
 import FollowUpPanel from '../components/FollowUpPanel';
 import CreditTerms from '../components/CreditTerms';
+import CustomerPin from '../components/CustomerPin';
 import { useAuth } from '../lib/auth';
 
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -80,6 +81,7 @@ export default function CustomerPage() {
         <p className="contact-line">{[c.contact, c.phone, [c.address, c.city].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}</p>
       )}
       {!c.in_list && <p className="warn-text">Not in the customer list uploaded from BC (only in the ledger).</p>}
+      <CustomerPin customerNo={no} />
       <LedgerStatus status={data.status} customer incomplete={c.incomplete} />
       <CreditTerms customerNo={no} onChanged={() => setRev((r) => r + 1)} />
 

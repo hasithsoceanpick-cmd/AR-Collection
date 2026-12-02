@@ -6,6 +6,7 @@ import { lkr, ref, fmtDate, fmtDateTime, personName } from '../lib/format';
 import StatusStamp from '../components/StatusStamp';
 import Progress from '../components/Progress';
 import MapView, { directionsUrl } from '../components/MapView';
+import CustomerPin from '../components/CustomerPin';
 import SignedImage from '../components/SignedImage';
 import DepositLink from '../components/DepositLink';
 import StatementView from '../components/StatementView';
@@ -230,6 +231,9 @@ export default function Detail() {
             </>
           ) : <p className="muted">No map pin was added.</p>}
         </div>
+      )}
+      {c.customer_no && ['finance', 'sales', 'driver', 'executive'].includes(role) && (
+        <CustomerPin customerNo={c.customer_no} title="Customer's pin" from={c.lat != null && c.lng != null ? { lat: c.lat, lng: c.lng, id: c.id } : null} />
       )}
 
       {cheques.length > 0 && (
