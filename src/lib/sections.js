@@ -3,6 +3,7 @@
 
 export function financeSections(isAdmin = false) {
   return [
+    ...(isAdmin ? [{ key: 'dashboard', label: 'Dashboard', short: 'Dashboard', to: '/dashboard', icon: 'gauge', tabs: [{ to: '/dashboard', label: 'Dashboard', exact: true }] }] : []),
     { key: 'today', label: 'Today', short: 'Today', to: '/', icon: 'today', count: ['today'], tabs: [{ to: '/', label: 'Today', exact: true }] },
     { key: 'receipts', label: 'Receipts', short: 'Receipts', to: '/collections', icon: 'receipt', count: ['receipts'],
       tabs: [
