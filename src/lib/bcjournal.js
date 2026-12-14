@@ -8,7 +8,8 @@ export const JOURNAL_COLUMNS = [
   'Reqwor Code', 'NumberOfJournalRecords', 'Balance', 'Total Balance',
 ];
 
-const ddmmyyyy = (iso) => { const [y, m, d] = String(iso).slice(0, 10).split('-'); return `${d}/${m}/${y}`; };
+// Business Central reads the Posting Date month first: 12/14/2026.
+const mmddyyyy = (iso) => { const [y, m, d] = String(iso).slice(0, 10).split('-'); return `${m}/${d}/${y}`; };
 const r2 = (n) => Math.round(Number(n) * 100) / 100;
 
 // One row per journal line. Amount is negative (credit to the customer);
@@ -19,7 +20,7 @@ export function journalRows(docs) {
     for (const l of d.lines ?? []) {
       const amt = r2(l.amount);
       out.push([
-        '', ddmmyyyy(d.posting_date), 'Payment', d.doc_no, l.ext_doc_no ?? '', l.account_type, l.account_no, l.account_name ?? '',
+        '', mmddyyyy(d.posting_date), 'Payment', d.doc_no, l.ext_doc_no ?? '', l.account_type, l.account_no, l.account_name ?? '',
         l.description, amt, amt, amt > 0 ? amt : '', amt < 0 ? -amt : '', d.bal_type ?? 'Bank Account', d.bc_code ?? '', d.bc_name ?? '',
         l.applied ? 'Yes' : 'No', l.applied ? 'Invoice' : '', l.applies_doc_no ?? '', 'No', l.comment ?? '',
         '', '', '', '', '', '', '', '', '', '', '',
@@ -33,7 +34,7 @@ export async function downloadJournal(docs, fileName) {
   const XLSX = await import('xlsx');
   const rows = journalRows(docs);
   const ws = XLSX.utils.aoa_to_sheet([JOURNAL_COLUMNS, ...rows]);
-  // Text stays text (cheque numbers keep their leading zeros; dates stay dd/mm/yyyy).
+  // Text stays text (cheque numbers keep their leading zeros; dates stay mm/dd/yyyy).
   for (let r = 1; r <= rows.length; r++) {
     for (const c of [1, 3, 4, 6, 18]) {
       const ref = XLSX.utils.encode_cell({ r, c });

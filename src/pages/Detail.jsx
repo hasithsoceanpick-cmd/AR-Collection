@@ -15,7 +15,7 @@ import Reminders from '../components/Reminders';
 import ReceiptFiles from '../components/ReceiptFiles';
 import {
   AssignPanel, CollectPanel, ReceivePanel, SplitPanel, CancelPanel, TransferReviewPanel, RelinkPanel, ReopenPanel, ReturnChequePanel,
-  RejectPanel, ResubmitPanel, ChequeReadyPanel, REJECTABLE, ParkedMatchPanel, SendBackPanel, canSendBack, ReopenCancelledPanel, canReopenCancelled, RecordAgain,
+  RejectPanel, ResubmitPanel, ChequeReadyPanel, DeleteAskedPanel, REJECTABLE, ParkedMatchPanel, SendBackPanel, canSendBack, ReopenCancelledPanel, canReopenCancelled, RecordAgain,
 } from './actions';
 import { useCardDraft, CardFacts, CardSetOffPanel, CardReviewPanel, CardReopenPanel } from './cardActions';
 
@@ -145,7 +145,8 @@ export default function Detail() {
           : <>Sent back to Sales by finance on {fmtDate(c.rejected_at)}: {c.reject_note}. Waiting for Sales to correct it and send it back.</>}
           {c.replaces_doc && <> Reverse <strong>{c.replaces_doc}</strong> in Business Central; the corrected receipt is exported under a new number.</>}</div>
       )}
-      {c.status === 'rejected' && role === 'sales' && isCreator && <ResubmitPanel c={c} cheques={cheques} onDone={load} />}
+      {c.status === 'rejected' && role === 'sales' && isCreator && <ResubmitPanel c={c} cheques={cheques} line={line} onDone={load} />}
+      {c.status === 'rejected' && isFinance && c.delete_asked_at && <DeleteAskedPanel c={c} onDone={load} />}
       {c.status === 'parked' && <div className="notice">Parked: only you can see this. Finance sees it once you {isCard ? 'set it off against the merchant statement' : 'link the bank line'} and send it.</div>}
 
       {/* The action for whoever is next */}

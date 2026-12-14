@@ -623,9 +623,106 @@ export function ChequeReadyPanel({ c, onDone, asFinance = false, hint = '' }) {
   );
 }
 
-export function ResubmitPanel({ c, cheques = [], onDone }) {
+// Sent back: the cheques as Sales can change them (number, bank, date, amount, photo; add or remove one).
+const chequeRows = (cheques) => cheques.filter((q) => !q.returned_at).map((q) => ({ key: `q${q.id}`, id: q.id, cheque_no: q.cheque_no ?? '', bank: q.bank ?? '',
+  cheque_date: q.cheque_date ?? '', amount: q.amount != null ? Number(q.amount).toFixed(2) : '', photo: null, had_photo: Boolean(q.photo_path) }));
+const numOf = (v) => Number(String(v ?? '').replace(/,/g, '')) || 0;
+
+function SentBackCheques({ list, setList, deposited }) {
+  const upd = (key, k, v) => setList((l) => l.map((q) => (q.key === key ? { ...q, [k]: v } : q)));
+  return (
+    <div className="field sb-cheques">
+      <span className="flabel">Cheques</span>
+      {deposited && <p className="hint small">The cheques are already deposited: their amounts stay as the bank has them. You can correct the numbers, banks, dates and photos.</p>}
+      {list.map((q, i) => (
+        <fieldset key={q.key} className="cheque-entry">
+          <legend>Cheque {list.length > 1 ? i + 1 : ''}{!q.id ? ' (new)' : ''}</legend>
+          <PhotoInput label={q.id ? (q.had_photo ? 'New photo (leave empty to keep the photo)' : 'Photo of the cheque') : 'Photo of the cheque'} value={q.photo} onChange={(b) => upd(q.key, 'photo', b)} />
+          <div className="grid2">
+            <label className="field"><span className="flabel">Cheque number</span>
+              <input required inputMode="numeric" value={q.cheque_no} onChange={(e) => upd(q.key, 'cheque_no', e.target.value)} /></label>
+            <label className="field"><span className="flabel">Amount (LKR)</span>
+              <input required inputMode="decimal" value={q.amount} disabled={deposited && Boolean(q.id)} onChange={(e) => upd(q.key, 'amount', e.target.value)} /></label>
+            <label className="field"><span className="flabel">Bank</span>
+              <input value={q.bank} onChange={(e) => upd(q.key, 'bank', e.target.value)} placeholder="BOC, Commercial, HNB…" /></label>
+            <label className="field"><span className="flabel">Cheque date</span>
+              <input type="date" value={q.cheque_date} onChange={(e) => upd(q.key, 'cheque_date', e.target.value)} /></label>
+          </div>
+          {!deposited && list.length > 1 && <button type="button" className="link" onClick={() => setList((l) => l.filter((x) => x.key !== q.key))}>Remove this cheque</button>}
+        </fieldset>
+      ))}
+      {!deposited && <button type="button" className="btn ghost small" onClick={() => setList((l) => [...l, { key: crypto.randomUUID(), id: null, cheque_no: '', bank: '', cheque_date: '', amount: '', photo: null, had_photo: false }])}>Add a cheque</button>}
+    </div>
+  );
+}
+
+// Money already in hand: Sales ask finance to delete it.
+function DeleteAsk({ c, onDone }) {
+  const [open, setOpen] = useState(false);
+  const [why, setWhy] = useState('');
+  const { busy, error, run } = useAction(onDone);
+  if (c.delete_asked_at) return <p className="notice warn-notice small">You asked finance to delete it on {fmtDate(c.delete_asked_at)}: {c.delete_ask_reason}. Waiting for finance.</p>;
+  if (!open) return (
+    <div className="row">
+      <button type="button" className="btn ghost danger-text" onClick={() => setOpen(true)}>Ask finance to delete it</button>
+      <span className="hint small">The {c.kind === 'cash' ? 'cash' : 'cheque'} is already with finance, so finance deletes it.</span>
+    </div>
+  );
+  return (
+    <form className="stack" onSubmit={(e) => { e.preventDefault(); run(() => rpc('cc_delete_ask', { p_id: c.id, p_reason: why })); }}>
+      <p className="hint">Finance is told and deletes it, or tells you why it stays. The {c.kind === 'cash' ? 'cash' : 'cheque'} stays with finance until the right receipt is recorded.</p>
+      <label className="field"><span className="flabel">Why should it be deleted?</span>
+        <input required value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Recorded twice: CC-00123 is the right one" /></label>
+      {error && <p className="error">{error}</p>}
+      <div className="row">
+        <button className="btn danger" disabled={busy || !why.trim()}>{busy ? 'Sending…' : 'Ask finance'}</button>
+        <button type="button" className="btn ghost" onClick={() => setOpen(false)}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+// Finance: Sales asked to delete a sent-back receipt.
+export function DeleteAskedPanel({ c, onDone }) {
+  const [keeping, setKeeping] = useState(false);
+  const [note, setNote] = useState('');
+  const { busy, error, run } = useAction(onDone);
+  return (
+    <div className="action reject-box">
+      <h2>Sales ask to delete it</h2>
+      <p className="quote">{c.delete_ask_reason}</p>
+      <p className="hint">Asked on {fmtDate(c.delete_asked_at)}. Deleting it frees what it was linked to, as when finance cancels a receipt; the {c.kind === 'cash' ? 'cash' : 'cheque'} stays with you until the right receipt is recorded.</p>
+      {error && <p className="error">{error}</p>}
+      {!keeping ? (
+        <div className="row">
+          <button type="button" className="btn danger" disabled={busy}
+            onClick={() => window.confirm(`Delete ${c.customer_name}'s receipt?`) && run(() => rpc('cc_cancel', { p_id: c.id, p_reason: `Deleted at Sales' request: ${c.delete_ask_reason}` }))}>Delete it</button>
+          <button type="button" className="btn ghost" onClick={() => setKeeping(true)}>Keep it</button>
+        </div>
+      ) : (
+        <form className="stack" onSubmit={(e) => { e.preventDefault(); run(() => rpc('cc_delete_decline', { p_id: c.id, p_note: note })); }}>
+          <label className="field"><span className="flabel">Why does it stay? (Sales are told)</span>
+            <input required value={note} onChange={(e) => setNote(e.target.value)} placeholder="It's the right one: correct the invoices instead" /></label>
+          <div className="row">
+            <button className="btn primary" disabled={busy || !note.trim()}>Keep it and tell Sales</button>
+            <button type="button" className="btn ghost" onClick={() => setKeeping(false)}>Back</button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
+export function ResubmitPanel({ c, cheques = [], line = null, onDone }) {
   const [open, setOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [qs, setQs] = useState(() => chequeRows(cheques));
+  useEffect(() => { setQs(chequeRows(cheques)); }, [cheques]);
+  const [newLine, setNewLine] = useState(null);
+  const [lineOpen, setLineOpen] = useState(false);
+  const [pm, setPm] = useState(c.pay_method ?? 'transfer');
+  const [chqNo, setChqNo] = useState(c.cheque_no ?? '');
+  const [progress, setProgress] = useState('');
   const [why, setWhy] = useState('');
   const [customers, setCustomers] = useState(null);
   const [customer, setCustomer] = useState(c.customer_no || c.customer_name ? { customer_no: c.customer_no ?? null, name: c.customer_name } : null);
@@ -645,9 +742,18 @@ export function ResubmitPanel({ c, cheques = [], onDone }) {
   const fixedAmount = ['transfer', 'card'].includes(c.kind) || (c.kind === 'cheque' && ['collected', 'received', 'deposited', 'closed'].includes(c.rejected_from));
   const editExpected = c.kind === 'cheque' && !fixedAmount;
   const sameCustomer = (customer?.customer_no ?? null) === (c.customer_no ?? null) && customer?.name === c.customer_name;
-  const chequeTotal = cheques.reduce((t, q) => t + Number(q.amount), 0);
+  const hasCheques = c.kind === 'cheque' && qs.length > 0;
+  const deposited = Boolean(c.deposit_id);
+  const chequeTotal = hasCheques ? qs.reduce((t, q) => t + numOf(q.amount), 0) : cheques.reduce((t, q) => t + Number(q.amount), 0);
   const num = (v) => Number(String(v).replace(/,/g, '')) || 0;
-  const target = isCash ? num(cash) : c.kind === 'cheque' && fixedAmount ? chequeTotal : editExpected ? num(amount) : Number(c.collected_amount ?? c.expected_amount ?? 0);
+  const target = isCash ? num(cash) : c.kind === 'cheque' && fixedAmount ? chequeTotal : editExpected ? num(amount)
+    : newLine ? Number(newLine.credit) : Number(c.collected_amount ?? c.expected_amount ?? 0);
+  const orig = chequeRows(cheques);
+  const chequesChanged = hasCheques && (qs.length !== orig.length || qs.some((q) => q.photo || !q.id) || qs.some((q, i) => {
+    const o = orig[i]; return !o || o.id !== q.id || o.cheque_no !== q.cheque_no || o.bank !== q.bank || (o.cheque_date || '') !== (q.cheque_date || '') || numOf(o.amount) !== numOf(q.amount);
+  }));
+  const isT = c.kind === 'transfer';
+  const transferChanged = isT && (Boolean(newLine) || pm !== (c.pay_method ?? 'transfer') || (pm === 'cheque' && chqNo.trim() !== (c.cheque_no ?? '')));
   const total = invTotal ?? (sameCustomer ? (c.settlement ?? []).reduce((t, s) => t + Number(s.remaining_amount), 0) : 0);
   const diff = Math.round((target - total) * 100) / 100;
   const banked = Number(c.banked_amount ?? 0);
@@ -679,10 +785,8 @@ export function ResubmitPanel({ c, cheques = [], onDone }) {
           {canDeleteSentBack(c) && <button className="btn ghost danger-text" onClick={() => setDeleting(true)}>Delete it</button>}
         </div>
       )}
-      {!open && !deleting && !canDeleteSentBack(c) && (
-        <p className="hint small">It can&apos;t be deleted: {c.kind === 'cheque' ? 'the cheque has already been collected' : c.kind === 'cash' ? 'finance has counted the cash' : 'the money is already in hand'}.
-          {' '}Correct the customer and invoices instead.</p>
-      )}
+      {!open && !deleting && c.delete_declined_at && <p className="notice small">Finance kept it on {fmtDate(c.delete_declined_at)}: {c.delete_decline_note}</p>}
+      {!open && !deleting && !canDeleteSentBack(c) && <DeleteAsk c={c} onDone={onDone} />}
       {deleting && (
         <form className="stack" onSubmit={(e) => { e.preventDefault(); run(() => rpc('cc_cancel', { p_id: c.id, p_reason: why })); }}>
           <p className="hint">{c.kind === 'transfer' ? 'Its bank line is freed' : c.kind === 'card' ? 'Its sale on the merchant statement is freed' : c.driver_id ? 'The driver is told' : 'Nothing has been collected yet'}
@@ -699,11 +803,27 @@ export function ResubmitPanel({ c, cheques = [], onDone }) {
       {open && (
         <form className="stack" onSubmit={(e) => {
           e.preventDefault();
-          run(() => rpc('cc_resubmit', { p_id: c.id, p: {
+          run(async () => {
+            if (chequesChanged) {
+              const rows = [];
+              for (let i = 0; i < qs.length; i++) {
+                const q = qs[i];
+                let path = null;
+                if (q.photo) { setProgress(`Uploading photo ${i + 1} of ${qs.length}…`); path = await uploadPhoto(c.id, 'cheque', q.photo); }
+                else if (!q.id) throw new Error(`Add a photo of cheque ${q.cheque_no || i + 1}.`);
+                rows.push({ id: q.id, cheque_no: q.cheque_no, bank: q.bank, cheque_date: q.cheque_date || null, amount: String(q.amount).replace(/,/g, ''), photo_path: path });
+              }
+              setProgress('Saving the cheques…');
+              await rpc('cc_sentback_cheques', { p_id: c.id, p_cheques: rows });
+            }
+            if (transferChanged) await rpc('cc_sentback_transfer', { p_id: c.id, p_line_id: newLine?.id ?? null, p_pay_method: pm, p_cheque_no: pm === 'cheque' ? chqNo : null });
+            setProgress('Sending…');
+            await rpc('cc_resubmit', { p_id: c.id, p: {
             ...(sameCustomer ? {} : { customer_no: customer?.customer_no ?? null, customer_name: customer?.name ?? '' }),
             settlement_docs: docs, settlement_instructions: instructions, note,
             expected_amount: editExpected ? String(amount).replace(/,/g, '') : null,
-            amount: isCash ? String(cash).replace(/,/g, '') : null } }));
+            amount: isCash ? String(cash).replace(/,/g, '') : null } });
+          }).finally(() => setProgress(''));
         }}>
           <div className="field"><span className="flabel">Customer</span>
             {customers === null ? <p className="muted small">Loading customers…</p>
@@ -726,7 +846,24 @@ export function ResubmitPanel({ c, cheques = [], onDone }) {
             <label className="field"><span className="flabel">Expected amount (LKR)</span>
               <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
           )}
-          {fixedAmount && <p className="hint">{c.kind === 'cheque'
+          {hasCheques && <SentBackCheques list={qs} setList={setQs} deposited={deposited} />}
+          {isT && (
+            <div className="field sb-bank">
+              <span className="flabel">Bank</span>
+              <div className="method-pick">
+                <label className="check"><input type="radio" name="sbpm" checked={pm === 'transfer'} onChange={() => setPm('transfer')} /> Bank transfer or online payment</label>
+                <label className="check"><input type="radio" name="sbpm" checked={pm === 'cheque'} onChange={() => { setPm('cheque'); if (!chqNo && (newLine ?? line)?.cheque_no) setChqNo((newLine ?? line).cheque_no); }} /> Cheque deposited by the customer into our account</label>
+              </div>
+              {pm === 'cheque' && <label className="field"><span className="flabel">Cheque number</span>
+                <input required inputMode="numeric" value={chqNo} onChange={(e) => setChqNo(e.target.value)} /></label>}
+              <p className="small">{newLine ? <>New bank line: <strong>{fmtDate(newLine.txn_date)}</strong> · {newLine.narration} · LKR {lkr(newLine.credit)}</>
+                : line ? <>Bank line: {fmtDate(line.txn_date)} · {line.account_name} · {line.narration} · LKR {lkr(line.credit)}</> : 'Not linked to a bank line.'}
+                {' '}<button type="button" className="link" onClick={() => setLineOpen((v) => !v)}>{lineOpen ? 'Close' : newLine ? 'Pick another' : 'Change the bank line'}</button>
+                {newLine && <> · <button type="button" className="link" onClick={() => setNewLine(null)}>Keep the old one</button></>}</p>
+              {lineOpen && <BankLinePicker showAccount value={newLine?.id ?? null} onChange={(l) => { setNewLine(l); setLineOpen(false); }} />}
+            </div>
+          )}
+          {fixedAmount && !hasCheques && !newLine && <p className="hint">{c.kind === 'cheque'
             ? <>The {cheques.length === 1 ? 'cheque is' : `${cheques.length} cheques are`} <strong>LKR {lkr(chequeTotal)}</strong>; {['deposited', 'closed'].includes(c.rejected_from) ? 'the bank has them, so the amount stays' : 'that amount stays'}.</>
             : <>The {what} is <strong>LKR {lkr(c.collected_amount ?? c.expected_amount)}</strong>, {c.kind === 'transfer' ? 'as on the bank line' : 'as on the merchant statement'}.
               {' '}You can add or change the receipt files below.</>}</p>}
@@ -739,7 +876,8 @@ export function ResubmitPanel({ c, cheques = [], onDone }) {
             <textarea rows="2" value={instructions} onChange={(e) => setInstructions(e.target.value)} placeholder="E.g. BB-01435 in full, the balance to BB-01367" /></label>
           <label className="field"><span className="flabel">Note for finance (optional)</span>
             <textarea rows="2" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Customer short paid; balance next week" /></label>
-          {cheques.length > 1 && <p className="hint">There are {cheques.length} cheques: after you send it, you'll be asked again which invoices each cheque pays.</p>}
+          {(hasCheques ? qs.length : cheques.length) > 1 && <p className="hint">There are {hasCheques ? qs.length : cheques.length} cheques: after you send it, you'll be asked again which invoices each cheque pays.</p>}
+          {progress && <p className="hint">{progress}</p>}
           {error && <p className="error">{error}</p>}
           <div className="row">
             <button className="btn primary" disabled={busy || !customer || (!docs.length && !instructions.trim())}>{c.reopened_at ? 'Send it again' : 'Send back to finance'}</button>

@@ -12,6 +12,7 @@ const n = (x) => Number(x ?? 0);
 const same = (a, b) => Math.abs(n(a) - n(b)) < 0.005;
 const day = (ts) => (ts ? String(ts).slice(0, 10) : null);
 const r2 = (x) => Math.round(n(x) * 100) / 100;
+const addDays = (iso, k) => { const d = new Date(`${String(iso).slice(0, 10)}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + k); return d.toISOString().slice(0, 10); };
 // Said where it goes: one invoice, a customer, or a split (Oceanpick invoices / Round Island).
 const isMatched = (p) => p.matched ?? Boolean(p.customer_no);
 
@@ -414,7 +415,7 @@ function PaymentsTable({ payments, locked, fin, onChanged, foot }) {
 
 // ---------------------------------------------------------------------------
 // One payout: its payments, its Sampath credit, and where it is with BC.
-function PayoutCard({ o, open, onToggle, lines, onChanged, focus }) {
+function PayoutCard({ o, open, onToggle, lines, waiting = [], onChanged, focus }) {
   const { role } = useAuth();
   const fin = role === 'finance';
   const [busy, setBusy] = useState(false);
@@ -427,6 +428,10 @@ function PayoutCard({ o, open, onToggle, lines, onChanged, focus }) {
   const pays = o.payments ?? [];
   const unconf = pays.filter((p) => isMatched(p) && !p.confirmed);
   const missing = o.amount != null && !same(o.amount, o.payments_net);
+  const gap = r2(n(o.amount) - n(o.payments_net));
+  // Where to look for the missing payments: PayHere pays out about a week after the payment.
+  const fromDay = o.payout_date ? addDays(o.payout_date, -21) : null;
+  const nearby = missing && gap > 0 ? waiting.filter((p) => day(p.paid_at) && fromDay && day(p.paid_at) >= fromDay && day(p.paid_at) <= o.payout_date) : [];
   const st = payoutState(o);
   const offered = lines.filter((l) => same(l.credit, o.net) || (l.payhere && o.bank_ref && l.narration?.replace(/\D/g, '').includes(o.bank_ref.replace(/\D/g, ''))));
   const others = lines.filter((l) => l.payhere && !offered.includes(l));
@@ -463,7 +468,13 @@ function PayoutCard({ o, open, onToggle, lines, onChanged, focus }) {
             <dt>PayHere fee</dt><dd>LKR {lkr(o.fee)} <span className="muted small">to G/L 204003</span></dd>
             <dt>Paid into Sampath</dt><dd>{o.line ? <>LKR {lkr(o.line.credit)} on {fmtDate(o.line.txn_date)} · <span className="mono">{o.line.narration}</span></>
               : <span className="warn-text">No Sampath credit of LKR {lkr(o.net)} paired yet{o.bank_ref ? ` (PayHere ref ${o.bank_ref})` : ''}</span>}</dd>
-            {missing && <><dt>Payments</dt><dd className="error">PayHere paid out LKR {lkr(o.amount)}, the payments in the app add up to LKR {lkr(o.payments_net)}: upload a Payments export that covers this payout.</dd></>}
+            {missing && <><dt>Payments</dt><dd className="error">
+              PayHere paid out LKR {lkr(o.amount)}; the payments in the app add up to LKR {lkr(o.payments_net)}
+              {gap > 0 ? <>, so LKR {lkr(gap)} of payments is missing. Download the PayHere <strong>Payments</strong> export from {fmtDate(fromDay)} to {fmtDate(o.payout_date)} and upload it:
+                a payment uploaded before PayHere paid it out joins its payout then.</>
+                : <>, LKR {lkr(-gap)} more than it paid out. Upload the PayHere <strong>Payments</strong> export again for the days of these payments.</>}
+              {nearby.length > 0 && <div className="small">Not paid out yet in the app from those days: {nearby.map((p) => `${p.customer_name ?? p.payment_no} LKR ${lkr(p.net)} (${fmtDate(day(p.paid_at))})`).join('; ')}.</div>}
+            </dd></>}
             <dt>Business Central</dt><dd>{o.doc_no ? <>{o.doc_no}: {o.post_status === 'posted' ? 'posted' : o.post_status === 'posted_diff' ? 'posted with differences (see BC check)' : `exported ${o.export_count}×, not confirmed yet`}
               {o.post_status !== 'exported' && <div><ReopenDoc docNo={o.doc_no} onDone={onChanged} /></div>}</>
               : st.label === 'Ready for BC' ? <Link to="/bc-export">Ready: Export to BC</Link> : <span className="muted">Not exported</span>}</dd>
@@ -714,7 +725,7 @@ function FinanceView() {
       {(active === 'open' || active === 'all') && (
         <div className="mbatches">
           {list.length === 0 && <div className="empty"><p>{active === 'open' ? (payouts.length ? 'Every payout is posted in BC.' : 'No PayHere payouts yet: upload the Payments export.') : 'No PayHere payouts yet.'}</p></div>}
-          {list.map((o) => <PayoutCard key={o.id} o={o} open={openIds.has(o.id)} onToggle={() => toggle(o.id)} lines={lines} onChanged={() => load(false)} focus={o.id === focusId} />)}
+          {list.map((o) => <PayoutCard key={o.id} o={o} open={openIds.has(o.id)} onToggle={() => toggle(o.id)} lines={lines} waiting={waiting} onChanged={() => load(false)} focus={o.id === focusId} />)}
         </div>
       )}
 

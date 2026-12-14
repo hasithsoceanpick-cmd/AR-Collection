@@ -130,6 +130,7 @@ export function CashList() {
           </table></div>
         )}
       </div>
+      {role === 'finance' && <BcBanked onDone={load} />}
       {role === 'finance' && <BankedHistory onDone={load} />}
       {role === 'finance' && <NumberEditor series="CSHRC" defaultOpen={params.get('numbers') === '1'} />}
     </section>
@@ -213,6 +214,47 @@ function BankCash({ inHand, onDone }) {
           <button className="btn primary" disabled={busy || Math.abs(sum - Number(line.credit)) >= 0.005} onClick={save}>Match the deposit</button>
         </>
       )}
+    </div>
+  );
+}
+
+// Cash deposits found in the BC bank ledger upload (the description names the handover or receipts).
+function BcBanked({ onDone }) {
+  const [rows, setRows] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [all, setAll] = useState(false);
+  const load = useCallback(() => db.from('cash_bc_deposits')
+    .select('id, entry_no, posting_date, bank_code, document_no, description, amount, placed, refs, items:cash_bc_items(amount, closed_it, collection:collections(id, cshrc_no, customer_name, handover_id))')
+    .is('undone_at', null).order('posting_date', { ascending: false }).order('entry_no', { ascending: false }).limit(200)
+    .then(({ data, error: e }) => { if (e) setError(e.message); setRows(data ?? []); }), []);
+  useEffect(() => { load(); }, [load]);
+  if (!rows?.length) return error ? <p className="error">{error}</p> : null;
+  const undo = async (d) => {
+    if (!window.confirm(`Undo the BC deposit of LKR ${lkr(d.amount)} on ${fmtDate(d.posting_date)}? Its receipts go back in hand.`)) return;
+    setBusy(true); setError('');
+    try { await rpc('cc_cash_bc_undo', { p_deposit_id: d.id }); await load(); onDone(); } catch (e) { setError(e.message); } finally { setBusy(false); }
+  };
+  const shown = all ? rows : rows.slice(0, 10);
+  return (
+    <div className="facts">
+      <h2>Banked from the BC bank ledger</h2>
+      <p className="hint small">Each BC Bank Account Ledger upload banks the cash its deposits name in the description (a handover such as CH-00003, or CSHRC numbers), oldest receipts first. A receipt fully banked is closed.</p>
+      {error && <p className="error">{error}</p>}
+      <div className="table-wrap flat"><table className="table compact">
+        <thead><tr><th>Date</th><th>BC entry</th><th className="num">LKR</th><th>Receipts banked</th><th></th></tr></thead>
+        <tbody>{shown.map((d) => (
+          <tr key={d.id}>
+            <td>{fmtDate(d.posting_date)}</td>
+            <td>{d.bank_code} · {d.document_no}<div className="muted small">{d.description}</div></td>
+            <td className="num">{lkr(d.amount)}{Number(d.amount) - Number(d.placed) > 0.004 && <div className="warn-text small">LKR {lkr(Number(d.amount) - Number(d.placed))} not placed</div>}</td>
+            <td>{(d.items ?? []).length ? (d.items ?? []).map((i) => `${i.collection?.cshrc_no ?? ''} ${i.collection?.customer_name ?? ''} ${lkr(i.amount)}${i.closed_it ? ' (closed)' : ''}`).join('; ')
+              : <span className="warn-text small">Nothing in hand for {d.refs}</span>}</td>
+            <td><button type="button" className="link small" disabled={busy} onClick={() => undo(d)}>Undo</button></td>
+          </tr>
+        ))}</tbody>
+      </table></div>
+      {rows.length > 10 && <button type="button" className="link small" onClick={() => setAll((v) => !v)}>{all ? 'Show fewer' : `Show all ${rows.length}`}</button>}
     </div>
   );
 }
