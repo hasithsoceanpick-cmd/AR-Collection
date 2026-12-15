@@ -15,13 +15,43 @@ const r2 = (x) => Math.round(n(x) * 100) / 100;
 const addDays = (iso, k) => { const d = new Date(`${String(iso).slice(0, 10)}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + k); return d.toISOString().slice(0, 10); };
 // Said where it goes: one invoice, a customer, or a split (Oceanpick invoices / Round Island).
 const isMatched = (p) => p.matched ?? Boolean(p.customer_no);
+// Finance posted it in BC themselves (or the app found it in the BC bank ledger), not through Export to BC.
+export const byHand = (o) => Boolean(o.accept_note && o.accept_note.startsWith('Posted in BC by hand'));
+
+// "Already posted in BC": the BC document no. it was posted under, and an optional note.
+export function PostedInBcForm({ label = 'Already posted in BC', onSave, hint, startOpen = false, onCancel }) {
+  const [open, setOpen] = useState(startOpen);
+  const [doc, setDoc] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  if (!open) return <button type="button" className="btn small ghost" onClick={() => setOpen(true)}>{label}</button>;
+  async function save(e) {
+    e.preventDefault();
+    if (!doc.trim()) { setError('Give the BC document no.'); return; }
+    setBusy(true); setError('');
+    try { await onSave(doc.trim(), note.trim()); setOpen(false); setDoc(''); setNote(''); } catch (x) { setError(x.message); } finally { setBusy(false); }
+  }
+  return (
+    <form className="ph-inbc" onSubmit={save}>
+      {hint && <p className="hint">{hint}</p>}
+      <label>BC document no.<input value={doc} onChange={(e) => setDoc(e.target.value)} placeholder="BAKRC-0002601" autoFocus /></label>
+      <label>Note (optional)<input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Posted with the 23/11 Sampath credit" /></label>
+      <div className="row">
+        <button className="btn small primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+        <button type="button" className="btn small ghost" disabled={busy} onClick={() => { setOpen(false); setError(''); onCancel?.(); }}>Cancel</button>
+      </div>
+      {error && <p className="error">{error}</p>}
+    </form>
+  );
+}
 
 // Where a payout stands, for its stamp.
 export function payoutState(o) {
   const pays = o.payments ?? [];
   const open = pays.filter((p) => !isMatched(p)).length;
   const unconf = pays.filter((p) => isMatched(p) && !p.confirmed).length;
-  if (o.post_status === 'posted') return { label: 'Posted in BC', tone: 'green' };
+  if (o.post_status === 'posted') return { label: byHand(o) ? 'Posted in BC by hand' : 'Posted in BC', tone: 'green' };
   if (o.post_status === 'posted_diff') return { label: 'BC differs', tone: 'red' };
   if (o.doc_no) return { label: 'Exported to BC', tone: 'blue' };
   if (open) return { label: `${open} to match`, tone: 'amber' };
@@ -413,6 +443,33 @@ function PaymentsTable({ payments, locked, fin, onChanged, foot }) {
   );
 }
 
+// Payments PayHere hasn't paid out in the app, already set off in BC: pick one, give the BC document no.
+function WaitingInBc({ waiting, onChanged }) {
+  const [id, setId] = useState('');
+  return (
+    <div className="ph-inbc-pick">
+      <p className="hint">Already set off one of these in BC (for example with another payout's Sampath credit)? Pick it and give the BC document no.:
+        it leaves this list and is never placed in a payout by amount.</p>
+      <select value={id} onChange={(e) => setId(e.target.value)}>
+        <option value="">Pick the payment…</option>
+        {waiting.map((p) => <option key={p.id} value={p.id}>{fmtDate(day(p.paid_at))} · {p.customer_name ?? p.payment_no} · LKR {lkr(p.net)}{p.order_id ? ` · order ${p.order_id}` : ''}</option>)}
+      </select>
+      {id && <PostedInBcForm key={id} startOpen onCancel={() => setId('')} onSave={(doc, note) => rpc('cc_payhere_payment_in_bc', { p_payment_id: Number(id), p_doc_no: doc, p_note: note || null }).then(() => { setId(''); return onChanged(); })} />}
+    </div>
+  );
+}
+
+function UndoInBc({ id, onChanged }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  return (<>
+    <button className="btn small ghost" disabled={busy} onClick={async () => {
+      setBusy(true); setError('');
+      try { await rpc('cc_payhere_in_bc_undo', { p_payout_id: null, p_payment_id: id }); await onChanged(); } catch (e) { setError(e.message); } finally { setBusy(false); }
+    }}>Undo</button>{error && <span className="error small"> {error}</span>}
+  </>);
+}
+
 // ---------------------------------------------------------------------------
 // One payout: its payments, its Sampath credit, and where it is with BC.
 function PayoutCard({ o, open, onToggle, lines, waiting = [], onChanged, focus }) {
@@ -475,9 +532,13 @@ function PayoutCard({ o, open, onToggle, lines, waiting = [], onChanged, focus }
                 : <>, LKR {lkr(-gap)} more than it paid out. Upload the PayHere <strong>Payments</strong> export again for the days of these payments.</>}
               {nearby.length > 0 && <div className="small">Not paid out yet in the app from those days: {nearby.map((p) => `${p.customer_name ?? p.payment_no} LKR ${lkr(p.net)} (${fmtDate(day(p.paid_at))})`).join('; ')}.</div>}
             </dd></>}
-            <dt>Business Central</dt><dd>{o.doc_no ? <>{o.doc_no}: {o.post_status === 'posted' ? 'posted' : o.post_status === 'posted_diff' ? 'posted with differences (see BC check)' : `exported ${o.export_count}×, not confirmed yet`}
+            <dt>Business Central</dt><dd>{o.doc_no && byHand(o) ? <>{o.doc_no}: {o.accept_note.replace('Posted in BC by hand', 'posted in BC by hand')}
+              {fin && <div><button className="btn small ghost" disabled={busy} onClick={() => act(() => rpc('cc_payhere_in_bc_undo', { p_payout_id: o.id, p_payment_id: null }))}>Undo: not posted in BC</button></div>}</>
+              : o.doc_no ? <>{o.doc_no}: {o.post_status === 'posted' ? 'posted' : o.post_status === 'posted_diff' ? 'posted with differences (see BC check)' : `exported ${o.export_count}×, not confirmed yet`}
               {o.post_status !== 'exported' && <div><ReopenDoc docNo={o.doc_no} onDone={onChanged} /></div>}</>
-              : st.label === 'Ready for BC' ? <Link to="/bc-export">Ready: Export to BC</Link> : <span className="muted">Not exported</span>}</dd>
+              : <>{st.label === 'Ready for BC' ? <Link to="/bc-export">Ready: Export to BC</Link> : <span className="muted">Not exported</span>}
+                {fin && <div className="mt-s"><PostedInBcForm hint="Posted this payout in BC yourself? Give the BC document no. and it leaves Export to BC and To finish."
+                  onSave={(doc, note) => act(() => rpc('cc_payhere_posted_in_bc', { p_payout_id: o.id, p_doc_no: doc, p_note: note || null }))} /></div>}</>}</dd>
           </dl>
           {error && <p className="error">{error}</p>}
           {fin && !locked && unconf.length > 1 && (
@@ -676,6 +737,7 @@ function FinanceView() {
   if (data === null) return <p className="muted">Loading…</p>;
   const payouts = data.payouts ?? [];
   const waiting = data.not_paid_out ?? [];
+  const postedWaiting = data.posted_in_bc ?? [];
   const lines = data.lines ?? [];
   const unpaired = lines.filter((l) => l.payhere);
   const unfinished = payouts.filter((o) => o.post_status !== 'posted');
@@ -734,6 +796,21 @@ function FinanceView() {
           <h2>Payments PayHere hasn't paid out yet</h2>
           <p className="hint">Authorized payments wait for their payout (usually within a week). You can match them now; they reach Export to BC with their payout.</p>
           {waiting.length === 0 ? <p className="muted">None.</p> : <PaymentsTable payments={waiting} locked={false} fin={fin} onChanged={() => load(false)} />}
+          {fin && waiting.length > 0 && <WaitingInBc waiting={waiting} onChanged={() => load(false)} />}
+          {postedWaiting.length > 0 && (
+            <>
+              <h3>Already posted in BC</h3>
+              <p className="hint">Set off in BC outside Export to BC, so they no longer wait for a payout here. When their payout comes in the PayHere export, it is marked posted too.</p>
+              <div className="table-wrap flat"><table className="table">
+                <thead><tr><th>Paid</th><th>Customer (PayHere)</th><th className="num">Net</th><th>BC document</th><th>How</th>{fin && <th />}</tr></thead>
+                <tbody>{postedWaiting.map((p) => (
+                  <tr key={p.id}><td>{fmtDate(day(p.paid_at))}</td><td>{p.customer_name ?? p.payment_no}{p.order_id ? <span className="muted small"> · order {p.order_id}</span> : ''}</td>
+                    <td className="num">{lkr(p.net)}</td><td className="mono">{p.bc_doc_no}</td>
+                    <td className="small">{p.bc_note}{p.bc_marked_by ? ` (${p.bc_marked_by})` : ''}</td>
+                    {fin && <td><UndoInBc id={p.id} onChanged={() => load(false)} /></td>}</tr>))}</tbody>
+              </table></div>
+            </>
+          )}
         </div>
       )}
 

@@ -1717,3 +1717,9 @@ button.rec-row[aria-expanded="true"] { background: #FFF6E8; box-shadow: inset 3p
 .fu-sort:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 2px; }
 .fu-sort-mark { font-size: 0.7em; opacity: 0.45; }
 th[aria-sort="ascending"] .fu-sort-mark, th[aria-sort="descending"] .fu-sort-mark { opacity: 1; }
+
+/* PayHere: already posted in BC (061) */
+.mt-s { margin-top: 0.4rem; }
+.ph-inbc { display: grid; gap: 0.5rem; max-width: 28rem; margin-top: 0.4rem; }
+.ph-inbc label { display: grid; gap: 0.2rem; font-size: 0.875rem; }
+.ph-inbc-pick { display: grid; gap: 0.5rem; margin-top: 1rem; padding-top: 0.8rem; border-top: 1px solid var(--line, #e5e5e5); max-width: 40rem; }
