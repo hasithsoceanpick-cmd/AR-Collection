@@ -29,15 +29,21 @@ export function AuthProvider({ children }) {
     loadProfile();
   }, [ready, loadProfile]);
 
+  // Finance Admins can work in any view; others in their own role or one of their extra roles (e.g. Sales who also drive).
+  const extraRoles = profile?.extra_roles ?? [];
+  const acting = profile?.acting_role && (profile.is_admin || extraRoles.includes(profile.acting_role)) && profile.acting_role !== profile.role
+    ? profile.acting_role : null;
   const value = {
     session,
     profile,
     loading: session === undefined || (session && profile === undefined),
     // Finance Admins work in a chosen view; the database checks permissions the same way.
-    role: profile?.active ? (profile.is_admin && profile.acting_role ? profile.acting_role : profile.role) : null,
+    role: profile?.active ? (acting ?? profile.role) : null,
     baseRole: profile?.active ? profile.role : null,
     isAdmin: Boolean(profile?.active && profile?.is_admin),
-    actingRole: profile?.is_admin ? profile.acting_role ?? null : null,
+    actingRole: acting,
+    extraRoles,
+    mustChangePassword: Boolean(profile?.active && profile?.must_change_password),
     setView: async (r) => { await rpcLive('cc_set_acting_role', { p_role: r || '' }); window.location.assign('/'); },
     reloadProfile: loadProfile,
     signOut: () => supabase.auth.signOut(),

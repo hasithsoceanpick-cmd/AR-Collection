@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { rpc } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
@@ -13,6 +13,13 @@ const cust = (r) => (
     <div className="muted small">{r.customer_no}{r.owner ? ` · ${r.owner}` : ''}</div></>
 );
 const invs = (r) => ((r.invoices ?? []).length ? r.invoices.map((i) => i.doc_no).join(', ') : 'No invoice given');
+// invoice remarks (cc_ar_invoice_marks), keyed 'customer|doc'
+const Remarks = createContext({});
+function InvCell({ r }) {
+  const m = useContext(Remarks);
+  const rem = (r.invoices ?? []).map((i) => [i.doc_no, m[`${r.customer_no}|${i.doc_no}`]?.remark]).filter(([, x]) => x);
+  return <>{invs(r)}{rem.map(([d, x]) => <div key={d} className="muted small fu-rv-remark">{d}: {x}</div>)}</>;
+}
 const Pill = ({ s }) => <span className={`pill ${STATE[s]?.tone ?? 'muted'}`}>{STATE[s]?.label ?? s}</span>;
 const Pct = ({ v }) => (v == null ? <span className="muted">–</span> : (
   <span className="fu-rate"><strong>{v}%</strong><span className="fu-rate-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, v)}%` }} /></span></span>
@@ -66,7 +73,7 @@ function Group({ title, sub, rows, kind, canClose, onChanged, empty }) {
             <Fragment key={r.id}>
               <tr>
                 <td data-label="Customer">{cust(r)}</td>
-                <td data-label="Invoices" className="small">{invs(r)}</td>
+                <td data-label="Invoices" className="small"><InvCell r={r} /></td>
                 {kind === 'carried' && <td data-label="First promised">Week of {weekLabel(r.root_week)}<div className="muted small">LKR {lkr(r.root_amount)} by {dmy(r.root_on)} · {r.weeks_carried} week{r.weeks_carried === 1 ? '' : 's'} ago</div></td>}
                 <td data-label={kind === 'carried' ? 'Promised now' : 'Promised'}><strong>LKR {lkr(r.amount)}</strong> by {dmy(r.promised_on)}
                   <div className="muted small">{kind === 'new' ? `Made ${dmy(r.made_on)} by ${r.by}` : `Made ${dmy(r.made_on)}`}{r.method ? ` · ${methodLabel(r.method)}` : ''}</div>
@@ -381,6 +388,10 @@ export default function FollowUpReview() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
   const canClose = role === 'finance' || role === 'sales';
+  const [marks, setMarks] = useState({});
+  useEffect(() => {
+    rpc('cc_ar_invoice_marks').then((l) => setMarks(Object.fromEntries((l ?? []).filter((m) => m.remark).map((m) => [`${m.customer_no}|${m.doc_no}`, m])))).catch(() => {});
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -402,6 +413,7 @@ export default function FollowUpReview() {
   }
 
   return (
+    <Remarks.Provider value={marks}>
     <section className="wide follow-up rv-page">
       <div className="page-head"><div>
         <h1>Weekly AR review</h1>
@@ -452,5 +464,6 @@ export default function FollowUpReview() {
       )}
       <History W={W} current={week} onPick={(w) => { go(w); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
     </section>
+    </Remarks.Provider>
   );
 }

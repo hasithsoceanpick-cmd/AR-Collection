@@ -150,7 +150,8 @@ export default function Detail() {
       {c.status === 'parked' && <div className="notice">Parked: only you can see this. Finance sees it once you {isCard ? 'set it off against the merchant statement' : 'link the bank line'} and send it.</div>}
 
       {/* The action for whoever is next */}
-      {isCheque && isFinance && ['submitted', 'assigned'].includes(c.status) && <AssignPanel c={c} onDone={load} />}
+      {isCheque && (isFinance || (role === 'sales' && c.created_by === uid)) && ['submitted', 'assigned'].includes(c.status)
+        && <AssignPanel c={c} onDone={load} bySales={!isFinance} />}
       {isCheque && (isDriver || isFinance) && c.status === 'assigned' && <CollectPanel c={c} onDone={load} asFinance={!isDriver} />}
       {isCheque && c.split_needed && !c.split_at && role === 'sales' && isCreator && cheques.length > 1 && <SplitPanel c={c} cheques={cheques} onDone={load} />}
       {isCheque && isFinance && c.status === 'collected' && <ReceivePanel c={c} onDone={load} />}

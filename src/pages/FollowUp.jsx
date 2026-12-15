@@ -9,6 +9,8 @@ import LedgerStatus from '../components/LedgerStatus';
 import NotesList from '../components/NotesList';
 import InvoiceNotes from '../components/InvoiceNotes';
 import { writeXlsx, boardTable, COMPANY } from '../lib/xlsxStyled';
+import { meetingSheets } from '../lib/arMeeting';
+import MeetingUpload from '../components/MeetingUpload';
 
 const OVERDUE = BUCKETS.filter((b) => b.key !== 'not_due');
 
@@ -54,7 +56,14 @@ const cmp = (a, b) => {
 
 export function BoxList({ box, shown, details, t, filterText, onClose }) {
   const [sort, setSort] = useState({ col: null, dir: 1 });
+  const [marks, setMarks] = useState(null);   // per invoice: latest remark, open note, running promise date
   useEffect(() => { setSort({ col: null, dir: 1 }); }, [box]);
+  useEffect(() => { if (!details) setMarks(null); }, [details]);
+  useEffect(() => {
+    if (box !== 'overdue' || marks) return;
+    rpc('cc_ar_invoice_marks').then((l) => setMarks(Object.fromEntries((l ?? []).map((m) => [`${m.customer_no}|${m.doc_no}`, m])))).catch(() => setMarks({}));
+  }, [box, marks]);
+  const mk = (x) => marks?.[`${x.customer_no}|${x.document_no}`] ?? {};
   const nos = new Set(shown.map((r) => r.customer_no));
   const name = Object.fromEntries(shown.map((r) => [r.customer_no, r.name]));
   const cust = (no) => <><Link to={`/customer/${encodeURIComponent(no)}#follow-up`}>{name[no] ?? no}</Link><div className="muted small">{no}</div></>;
@@ -73,8 +82,11 @@ export function BoxList({ box, shown, details, t, filterText, onClose }) {
       ['Overdue', (x) => N(x.remaining), (x) => lkr(x.remaining), true],
       ['Promise running', (x) => N(x.running), (x) => (zero(x.running) ? '–' : lkr(x.running)), true],
       ['Broken', (x) => N(x.broken), (x) => (zero(x.broken) ? '–' : lkr(x.broken)), true],
-      ['No promise', (x) => N(x.none), (x) => (zero(x.none) ? '–' : lkr(x.none)), true]];
-    foot = ['Total', `${list.length} invoices`, '', '', '', lkr(sum(list, 'remaining')), lkr(sum(list, 'running')), lkr(sum(list, 'broken')), lkr(sum(list, 'none'))];
+      ['No promise', (x) => N(x.none), (x) => (zero(x.none) ? '–' : lkr(x.none)), true],
+      ['Note', (x) => mk(x).note ?? null, (x) => (mk(x).note ? <span className="small">{mk(x).note}</span> : <span className="muted">–</span>)],
+      ['Remarks', (x) => mk(x).remark ?? null, (x) => (mk(x).remark ? <span className="small" title={`${mk(x).remark_by ?? ''} ${mk(x).remark_at ? dmy(mk(x).remark_at.slice(0, 10)) : ''}`}>{mk(x).remark}</span> : <span className="muted">–</span>)]];
+    foot = ['Total', `${list.length} invoices`, '', '', '', lkr(sum(list, 'remaining')), lkr(sum(list, 'running')), lkr(sum(list, 'broken')), lkr(sum(list, 'none')), '', ''];
+    note = 'Note: the latest open note on the invoice. Remarks: the latest remark (from the meeting Excel or the invoice line). The Excel is the AR meeting sheet: fill in Promise date, Note and Remarks, then upload it with “Upload meeting Excel”.';
     excel = (l) => ({ cols: [['Customer', 'text', 28], ['No.', 'text', 10], ['Invoice', 'text', 14], ['Invoice date', 'date', 11], ['Due', 'date', 11], ['Days past due', 'int', 9], ['Overdue', 'money', 15], ['Promise running', 'money', 15], ['Broken', 'money', 15], ['No promise', 'money', 15]],
       rows: l.map((x) => [name[x.customer_no] ?? x.customer_no, x.customer_no, x.document_no, x.posting_date, x.due_date, x.days_late, x.remaining, x.running, x.broken, x.none]) });
   } else if (box === 'net') {
@@ -152,6 +164,11 @@ export function BoxList({ box, shown, details, t, filterText, onClose }) {
   const sorted = sort.col == null ? list : [...list].sort((a, b) => sort.dir * cmp(cols[sort.col][1](a), cols[sort.col][1](b)) || cmp(name[a.customer_no] ?? a.name, name[b.customer_no] ?? b.name));
   const by = (i) => setSort((s) => (s.col === i ? { col: i, dir: -s.dir } : { col: i, dir: cols[i][3] ? -1 : 1 }));   // numbers start biggest first
   async function download() {
+    if (box === 'overdue') {
+      const inv = list.map((x) => ({ ...x, name: name[x.customer_no] ?? x.customer_no }));
+      await writeXlsx(`AR follow-up - Overdue invoices ${t}.xlsx`, meetingSheets({ invoices: inv, marks: marks ?? {}, t, filterText }), { title: 'Overdue invoices', company: COMPANY });
+      return;
+    }
     const sub = `As at ${dmy(t)} · ${filterText}${sort.col != null ? ` · sorted by ${cols[sort.col][0]}` : ''}`;
     const ex = excel(sorted);
     const sheets = [boardTable({ name: BOX_TITLE[box].slice(0, 31), title: BOX_TITLE[box], sub, cols: ex.cols, rows: ex.rows })];
@@ -162,7 +179,7 @@ export function BoxList({ box, shown, details, t, filterText, onClose }) {
   return (
     <div className="mi-card fu-boxlist">
       <div className="mi-head"><div><h2>{BOX_TITLE[box]}</h2><span className="muted small">Adds up to the box above · {filterText} · click a heading to sort</span></div>
-        <div className="btn-row"><button type="button" className="btn small" onClick={download} disabled={!details && box !== 'net' && box !== 'action'}>Download Excel</button>
+        <div className="btn-row"><button type="button" className="btn small" onClick={download} disabled={(!details && box !== 'net' && box !== 'action') || (box === 'overdue' && !marks)}>Download Excel</button>
           <button type="button" className="link small" onClick={onClose}>Close</button></div></div>
       {!details && box !== 'net' ? <p className="muted fu-pad">Loading…</p> : (
         <div className="table-wrap flat">
@@ -230,6 +247,7 @@ export default function FollowUp({ staff = false }) {
   const [owner, setOwner] = useSticky('owner', '');
   const [quick, setQuick] = useSticky('quick', 'all');
   const [showSettings, setShowSettings] = useState(false);
+  const [showUpload, setShowUpload] = useState(false);
   const [box, setBox] = useState('');              // the box whose list is open
   const [details, setDetails] = useState(null);    // invoices, receipts, disputes, broken promises behind the boxes
   const [hidden, setHidden] = useState([]);
@@ -283,9 +301,13 @@ export default function FollowUp({ staff = false }) {
             : <p className="lede">Local customers with overdue invoices, highest priority first. <strong>Net to chase</strong> is what is overdue less the money
                 already on its way (receipts in the app not in BC yet, parked transfers, card, cash and PayHere), unapplied credits and disputed invoices.</p>}
         </div>
-        {data.can.admin && !staff && <button className="btn small" type="button" aria-expanded={showSettings} onClick={() => setShowSettings(!showSettings)}>Settings</button>}
+        <div className="btn-row">
+          {data.can.write && !staff && <button className="btn small" type="button" aria-expanded={showUpload} onClick={() => setShowUpload(!showUpload)}>Upload meeting Excel</button>}
+          {data.can.admin && !staff && <button className="btn small" type="button" aria-expanded={showSettings} onClick={() => setShowSettings(!showSettings)}>Settings</button>}
+        </div>
       </div>
       {showSettings && <Settings data={data} onDone={async () => { setShowSettings(false); await load(); }} />}
+      {showUpload && <MeetingUpload onDone={load} onClose={() => setShowUpload(false)} />}
       <LedgerStatus status={data.status} />
 
       <div className="kpis fu-kpis fu-boxes">

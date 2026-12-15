@@ -21,6 +21,12 @@ class Styles {
     this.fmts = [];
     this.xfs = ['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'];
     this.keys = new Map([['{}', 0]]);
+    this.dxfs = [];
+  }
+  // a conditional-format look: { color: 'RRGGBB', fill: 'RRGGBB', b }
+  dxf(d) {
+    const xml = `<dxf><font>${d.b ? '<b/>' : ''}${d.color ? `<color rgb="FF${d.color}"/>` : ''}</font>${d.fill ? `<fill><patternFill><bgColor rgb="FF${d.fill}"/></patternFill></fill>` : ''}</dxf>`;
+    let i = this.dxfs.indexOf(xml); if (i < 0) { this.dxfs.push(xml); i = this.dxfs.length - 1; } return i;
   }
   idx(list, xml) { let i = list.indexOf(xml); if (i < 0) { list.push(xml); i = list.length - 1; } return i; }
   get(st = {}) {
@@ -57,18 +63,30 @@ class Styles {
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
 <cellXfs count="${this.xfs.length}">${this.xfs.join('')}</cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+${this.dxfs.length ? `<dxfs count="${this.dxfs.length}">${this.dxfs.join('')}</dxfs>` : ''}
 </styleSheet>`;
   }
 }
 
 // sheet: { name, widths: [n], rows: [{ cells: [{ v, t: 's'|'n'|'d', s: styleObj }], h }], merges: ['A1:F1'], freeze: rowCount,
-//          printTitles: rowCount, footer: text, landscape: true }
+//          printTitles: rowCount, footer: text, landscape: true,
+//          autoFilter: 'A6:M40', links: [{ ref: 'H7', location: "'Sheet'!A7" }], cf: [{ sqref, formula, dxf: { color, fill } }] }
+// A cell with f is a formula; v is the value Excel shows until it recalculates (it does on opening).
+function formulaCell(at, s, c) {
+  const f = `<f>${esc(String(c.f).replace(/^=/, ''))}</f>`;
+  const v = c.v;
+  if (v == null || v === '') return `<c r="${at}" s="${s}">${f}</c>`;
+  if (c.t === 'd') return `<c r="${at}" s="${s}">${f}<v>${serial(v)}</v></c>`;
+  if (typeof v === 'number') return Number.isFinite(v) ? `<c r="${at}" s="${s}">${f}<v>${v}</v></c>` : `<c r="${at}" s="${s}">${f}</c>`;
+  return `<c r="${at}" s="${s}" t="str">${f}<v>${esc(v)}</v></c>`;
+}
 function sheetXml(sh, styles) {
   const rows = sh.rows.map((row, r) => {
     const cells = (row.cells ?? []).map((c, ci) => {
       if (c == null) return '';
       const s = styles.get(c.s ?? {});
       const at = ref(r, ci);
+      if (c.f) return formulaCell(at, s, c);
       const v = c.v;
       if (v == null || v === '') return s ? `<c r="${at}" s="${s}"/>` : '';
       if (c.t === 'n' || (c.t == null && typeof v === 'number')) {
@@ -93,7 +111,10 @@ function sheetXml(sh, styles) {
 <sheetFormatPr defaultRowHeight="15"/>
 ${cols ? `<cols>${cols}</cols>` : ''}
 <sheetData>${rows}</sheetData>
+${sh.autoFilter ? `<autoFilter ref="${sh.autoFilter}"/>` : ''}
 ${sh.merges?.length ? `<mergeCells count="${sh.merges.length}">${sh.merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}
+${(sh.cf ?? []).map((x, i) => `<conditionalFormatting sqref="${x.sqref}"><cfRule type="expression" dxfId="${styles.dxf(x.dxf)}" priority="${i + 1}"><formula>${esc(x.formula)}</formula></cfRule></conditionalFormatting>`).join('')}
+${sh.links?.length ? `<hyperlinks>${sh.links.map((l) => `<hyperlink ref="${l.ref}" location="${esc(l.location)}" display="${esc(l.display ?? '')}"/>`).join('')}</hyperlinks>` : ''}
 <printOptions horizontalCentered="1"/>
 <pageMargins left="0.4" right="0.4" top="0.55" bottom="0.6" header="0.3" footer="0.3"/>
 <pageSetup paperSize="9" orientation="${sh.landscape === false ? 'portrait' : 'landscape'}" fitToWidth="1" fitToHeight="0"/>
@@ -112,7 +133,8 @@ export async function writeXlsx(filename, sheets, meta = {}) {
     let n = sh.name.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31);
     while (names.includes(n)) n = `${n.slice(0, 28)} ${names.length}`;
     names.push(n);
-    return { ...sheetXml({ ...sh, tabSelected: i === 0 }, styles), name: n, printTitles: sh.printTitles };
+    return { ...sheetXml({ ...sh, tabSelected: i === 0 }, styles), name: n, printTitles: sh.printTitles, autoFilter: sh.autoFilter,
+      formulas: sh.rows.some((row) => (row.cells ?? []).some((c) => c && c.f)) };
   });
   zip.file('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
@@ -142,7 +164,8 @@ ${parts.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" Con
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
 <bookViews><workbookView activeTab="0"/></bookViews>
 <sheets>${parts.map((p, i) => `<sheet name="${esc(p.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>
-<definedNames>${parts.map((p, i) => (p.printTitles ? `<definedName name="_xlnm.Print_Titles" localSheetId="${i}">'${esc(p.name).replace(/'/g, "''")}'!$1:$${p.printTitles}</definedName>` : '')).join('')}</definedNames>
+<definedNames>${parts.map((p, i) => (p.printTitles ? `<definedName name="_xlnm.Print_Titles" localSheetId="${i}">'${esc(p.name).replace(/'/g, "''")}'!$1:$${p.printTitles}</definedName>` : '')).join('')}${parts.map((p, i) => (p.autoFilter ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${esc(p.name).replace(/'/g, "''")}'!${p.autoFilter.replace(/([A-Z]+)(\d+)/g, '$$$1$$$2')}</definedName>` : '')).join('')}</definedNames>
+${parts.some((p) => p.formulas) ? '<calcPr calcId="191029" fullCalcOnLoad="1"/>' : ''}
 </workbook>`);
   zip.file('xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
@@ -152,6 +175,7 @@ ${parts.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openx
   parts.forEach((p, i) => zip.file(`xl/worksheets/sheet${i + 1}.xml`, p.xml));
   zip.file('xl/styles.xml', styles.xml());
   const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', compression: 'DEFLATE' });
+  if (meta.noDownload) return blob;
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = filename;
   document.body.appendChild(a); a.click(); a.remove();
@@ -161,8 +185,8 @@ ${parts.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openx
 
 // ---------- the board look ----------------------------------------------------------------------------
 export const COMPANY = 'Oceanpick (Pvt) Ltd';
-const NAVY = '1D2A5B'; const INK = '1F2937'; const MUTED = '6B7280'; const RULE = 'D5DAE3'; const BAND = 'F3F5F9'; const ACCENT = 'E8EDF7';
-const FMT = { money: '#,##0.00;(#,##0.00);"–"', int: '#,##0;(#,##0);"–"', pct: '0.0"%";(0.0"%");"–"', date: 'dd/mm/yyyy', text: '@' };
+export const NAVY = '1D2A5B'; export const INK = '1F2937'; export const MUTED = '6B7280'; export const RULE = 'D5DAE3'; export const BAND = 'F3F5F9'; const ACCENT = 'E8EDF7';
+export const FMT = { money: '#,##0.00;(#,##0.00);"–"', int: '#,##0;(#,##0);"–"', pct: '0.0"%";(0.0"%");"–"', date: 'dd/mm/yyyy', text: '@' };
 const base = (k, extra = {}) => ({
   font: { sz: 10, color: INK, ...(extra.font ?? {}) }, fmt: FMT[k] === '@' ? undefined : FMT[k],
   align: { h: ['money', 'int', 'pct'].includes(k) ? 'right' : k === 'date' ? 'center' : 'left', v: 'top', wrap: k === 'text', ...(extra.align ?? {}) },

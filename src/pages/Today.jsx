@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { lkr, fmtDay as fmtDate, fmtDateTime } from '../lib/format';
+import DriverNotes from '../components/DriverNotes';
 import UnidentifiedBox from '../components/UnidentifiedBox';
 
 const DAY = 86400000;
@@ -67,6 +68,8 @@ export default function Today() {
           {ready > 0 && <Link className="btn primary" to="/bc-export">Export {ready} document{ready === 1 ? '' : 's'} to BC</Link>}
         </div>
       </div>
+
+      <DriverNotes />
 
       <div className="t-card">
         <div className="t-card-head"><h2>Latest files</h2><span className="muted small">Upload any of them with <strong>Upload a file</strong> at the top</span></div>

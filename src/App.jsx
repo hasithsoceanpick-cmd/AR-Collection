@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './lib/auth';
 import Layout from './components/Layout';
 import Login from './pages/Login';
 import NoAccess from './pages/NoAccess';
+import SetPassword from './pages/SetPassword';
 import List from './pages/List';
 import CollectionForm from './pages/CollectionForm';
 import Detail from './pages/Detail';
@@ -52,10 +53,11 @@ import AnWatchlists from './pages/analysis/AnWatchlists';
 import AnUploads from './pages/analysis/AnUploads';
 
 function Gate() {
-  const { session, loading, role, isAdmin } = useAuth();
+  const { session, loading, role, isAdmin, mustChangePassword } = useAuth();
   if (loading) return <div className="login"><p className="muted">Loading…</p></div>;
   if (!session) return <Login />;
   if (!role) return <NoAccess />;
+  if (mustChangePassword) return <SetPassword />;
   const canCreate = role === 'sales' || role === 'finance';
   return (
     <Routes>

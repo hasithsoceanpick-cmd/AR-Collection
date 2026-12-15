@@ -6,6 +6,7 @@ import { useAuth } from '../lib/auth';
 import { isOpen, waitingOnMe, nextStepText, STATUS, shownStatus } from '../lib/workflow';
 import { lkr, ref, fmtDate, personName, daysAgo } from '../lib/format';
 import StatusStamp from '../components/StatusStamp';
+import DriverNotes from '../components/DriverNotes';
 import { BACKUP_DUE_DAYS } from './Backup';
 
 export default function List() {
@@ -113,6 +114,7 @@ export default function List() {
           })}. Open {parkedFound.length === 1 ? 'it' : 'each one'} to check the line, link it and send it to finance.
         </div>
       )}
+      {(role === 'driver' || role === 'sales') && <DriverNotes />}
       <div className="page-head">
         <h1>{role === 'finance' ? 'Receipts' : 'Collections'}</h1>
         {role === 'sales' && (

@@ -1723,3 +1723,29 @@ th[aria-sort="ascending"] .fu-sort-mark, th[aria-sort="descending"] .fu-sort-mar
 .ph-inbc { display: grid; gap: 0.5rem; max-width: 28rem; margin-top: 0.4rem; }
 .ph-inbc label { display: grid; gap: 0.2rem; font-size: 0.875rem; }
 .ph-inbc-pick { display: grid; gap: 0.5rem; margin-top: 1rem; padding-top: 0.8rem; border-top: 1px solid var(--line, #e5e5e5); max-width: 40rem; }
+
+/* 062: meeting Excel upload, invoice remarks, notes to drivers, people */
+.fu-meeting .fu-pad > * + * { margin-top: 0.6rem; }
+.fu-skipped ul { margin: 0.4rem 0 0; padding-left: 1.1rem; }
+.fu-remark { display: flex; flex-wrap: wrap; gap: 0.25rem 0.5rem; align-items: baseline; margin: 0.15rem 0 0.25rem; }
+.fu-remark-l { font-weight: 700; color: var(--muted); text-transform: uppercase; font-size: 0.6875rem; letter-spacing: 0.03em; }
+.fu-remark-ed { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin: 0.2rem 0; }
+.fu-remark-ed input { flex: 1 1 14rem; min-height: 32px; }
+.fu-rv-remark { margin-top: 0.1rem; }
+.driver-notes { margin-bottom: 1rem; }
+.driver-notes.for-driver { border-left: 4px solid var(--navy); }
+.dn-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.dn-head h2 { margin: 0; display: flex; align-items: center; gap: 0.4rem; }
+.dn-list { list-style: none; margin: 0.6rem 0 0; padding: 0; }
+.dn-item { display: flex; justify-content: space-between; gap: 0.75rem; padding: 0.55rem 0; border-top: 1px solid var(--line, #e5e7eb); }
+.dn-item.due { background: linear-gradient(90deg, rgba(234, 179, 8, 0.08), transparent); }
+.dn-item.done .dn-text { color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(0, 0, 0, 0.25); }
+.dn-act { display: flex; gap: 0.4rem; align-items: flex-start; flex-shrink: 0; }
+.dn-form { margin-top: 0.6rem; }
+.add-person { margin-bottom: 1rem; }
+.add-person-row { margin-bottom: 1rem; align-items: center; }
+.user-admin { display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; margin-top: 0.3rem; }
+.user-admin-form { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.user-admin-form input { min-height: 32px; width: 14rem; }
+.ok { color: var(--green, #15803d); }
+@media (max-width: 520px) { .dn-item { flex-direction: column; } }

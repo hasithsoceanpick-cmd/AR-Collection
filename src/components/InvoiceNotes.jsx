@@ -6,12 +6,47 @@ import NotesList from './NotesList';
 import InvoicePromise from './InvoicePromise';
 import BulkPromise from './BulkPromise';
 
+// The invoice's remark (from the AR meeting Excel, or written here): one line, edit in place.
+function RemarkLine({ customerNo, docNo, mark, canWrite, onSaved }) {
+  const [edit, setEdit] = useState(false);
+  const [text, setText] = useState(mark?.remark ?? '');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  if (!mark?.remark && !canWrite) return null;
+  async function save(e) {
+    e.preventDefault(); setBusy(true); setErr('');
+    try { await rpc('cc_ar_remark_set', { p_customer_no: customerNo, p_doc_no: docNo, p_remark: text }); setEdit(false); await onSaved(); }
+    catch (x) { setErr(x.message); } finally { setBusy(false); }
+  }
+  if (edit) return (
+    <form className="fu-remark-ed" onSubmit={save}>
+      <input value={text} maxLength={500} autoFocus onChange={(e) => setText(e.target.value)} aria-label={`Remark on ${docNo}`} placeholder="Remark on this invoice"
+        onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setEdit(false); setText(mark?.remark ?? ''); } }} />
+      <button className="btn small primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+      <button className="link small" type="button" onClick={() => { setEdit(false); setText(mark?.remark ?? ''); }}>Cancel</button>
+      {err && <span className="error small">{err}</span>}
+    </form>
+  );
+  return (
+    <div className="fu-remark small">
+      <span className="fu-remark-l">Remarks</span>
+      {mark?.remark ? <><span>{mark.remark}</span><span className="muted"> · {mark.remark_by}{mark.remark_at ? `, ${dmy(mark.remark_at.slice(0, 10))}` : ''}{mark.remark_from === 'meeting' ? ' (meeting Excel)' : ''}</span></>
+        : <span className="muted">none</span>}
+      {canWrite && <button type="button" className="link small" onClick={() => { setText(mark?.remark ?? ''); setEdit(true); }}>{mark?.remark ? 'Change' : 'Add a remark'}</button>}
+    </div>
+  );
+}
+
 // A customer's open invoices, each with its notes (action points) and its promise; several can be ticked and given one
 // promised date. Loads the customer's follow-up itself unless it is given (the panel gives it).
 export default function InvoiceNotes({ customerNo, data: given, onChange, onPromise }) {
   const [data, setData] = useState(given ?? null);
   const [err, setErr] = useState('');
   const [sel, setSel] = useState(() => new Set());
+  const [marks, setMarks] = useState({});
+  const loadMarks = () => rpc('cc_ar_invoice_marks', { p_customer_no: customerNo })
+    .then((l) => setMarks(Object.fromEntries((l ?? []).map((m) => [m.doc_no, m])))).catch(() => {});
+  useEffect(() => { loadMarks(); }, [customerNo]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (given) { setData(given); return undefined; }
     let live = true;
@@ -74,6 +109,7 @@ export default function InvoiceNotes({ customerNo, data: given, onChange, onProm
                 <InvoicePromise customerNo={data.customer.customer_no} docNo={i.doc_no} open={i.remaining} promise={promiseOf(i.doc_no)}
                   canWrite={data.can.write} today={data.today} onChanged={() => changed(true)} />
               </div>
+              <RemarkLine customerNo={data.customer.customer_no} docNo={i.doc_no} mark={marks[i.doc_no]} canWrite={data.can.write} onSaved={loadMarks} />
               <NotesList customerNo={data.customer.customer_no} docNo={i.doc_no} notes={i.notes} canWrite={data.can.write} onChanged={() => changed()} />
             </li>
           ))}

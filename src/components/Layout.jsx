@@ -71,6 +71,21 @@ function ViewAs() {
   );
 }
 
+// People with a second role (e.g. Sales who also drive) switch between them here.
+function WorkingAs() {
+  const { profile, actingRole, extraRoles, setView } = useAuth();
+  const own = profile?.role;
+  return (
+    <label className="viewas" title="You have more than one role: choose which you're working in">
+      <span>Working as</span>
+      <select value={actingRole ?? ''} onChange={(e) => setView(e.target.value)} aria-label="Working as">
+        <option value="">{ROLE_LABEL[own] ?? own}</option>
+        {extraRoles.filter((r) => r !== own).map((r) => <option key={r} value={r}>{ROLE_LABEL[r] ?? r}</option>)}
+      </select>
+    </label>
+  );
+}
+
 // The Analysis workspace's menu (finance and management).
 const ANALYSIS = [
   { to: '/analysis', label: 'Overview', short: 'Overview', icon: 'chart', end: true },
@@ -109,7 +124,7 @@ function SectionTabs({ section, path, today }) {
 }
 
 export default function Layout() {
-  const { profile, role, isAdmin, actingRole } = useAuth();
+  const { profile, role, isAdmin, actingRole, extraRoles } = useAuth();
   const fin = role === 'finance';
   const sales = role === 'sales';
   const unread = useChatUnread();
@@ -218,6 +233,7 @@ export default function Layout() {
           )}
         </div>
         {isAdmin && <ViewAs />}
+        {!isAdmin && extraRoles?.length > 0 && <WorkingAs />}
         {fin && (
           <Link className="icon-btn" to="/chat" aria-label={unread > 0 ? `Team chat, ${unread} unread` : 'Team chat'}>
             <Icon name="chat" size={22} />{unread > 0 && <span className="icon-dot">{unread > 99 ? '99+' : unread}</span>}

@@ -22,22 +22,23 @@ function useAction(onDone) {
   return { busy, error, run };
 }
 
-// Step 3 — finance assigns a driver and a date
-export function AssignPanel({ c, onDone }) {
+// Step 3 — finance (or the Sales person who recorded it) sends a driver on a date
+export function AssignPanel({ c, onDone, bySales = false }) {
   const [drivers, setDrivers] = useState([]);
   const [driver, setDriver] = useState(c.driver_id ?? '');
   const [date, setDate] = useState(c.collection_date ?? (c.cheque_ready_on && c.cheque_ready_on > todayISO() ? c.cheque_ready_on : todayISO()));
   const [note, setNote] = useState(c.instructions ?? '');
-  const [open, setOpen] = useState(c.status === 'submitted');
+  const [open, setOpen] = useState(c.status === 'submitted' && !bySales);
   const { busy, error, run } = useAction(onDone);
 
   useEffect(() => {
-    db.from('profiles').select('id, full_name, email').eq('role', 'driver').eq('active', true)
+    // drivers, and people in another role who also drive
+    db.from('profiles').select('id, full_name, email, role').or('role.eq.driver,extra_roles.cs.{driver}').eq('active', true)
       .order('full_name').then(({ data }) => setDrivers(data ?? []));
   }, []);
 
   if (!open) return (
-    <div className="action quiet"><button className="btn" onClick={() => setOpen(true)}>Change driver or date</button></div>
+    <div className="action quiet"><button className="btn" onClick={() => setOpen(true)}>{c.status === 'assigned' ? 'Change driver or date' : 'Send a driver'}</button></div>
   );
 
   return (
@@ -49,7 +50,7 @@ export function AssignPanel({ c, onDone }) {
         <label className="field"><span className="flabel">Driver</span>
           <select required value={driver} onChange={(e) => setDriver(e.target.value)}>
             <option value="">Choose a driver</option>
-            {drivers.map((d) => <option key={d.id} value={d.id}>{d.full_name || d.email}</option>)}
+            {drivers.map((d) => <option key={d.id} value={d.id}>{d.full_name || d.email}{d.role !== 'driver' ? ' (also drives)' : ''}</option>)}
           </select>
         </label>
         <label className="field"><span className="flabel">Collection date</span>
@@ -57,6 +58,7 @@ export function AssignPanel({ c, onDone }) {
         </label>
       </div>
       {drivers.length === 0 && <p className="hint">No drivers set up yet. Give someone the driver role under People.</p>}
+      {bySales && <p className="hint">The driver and finance are told.</p>}
       <label className="field"><span className="flabel">Instructions for the driver</span>
         <textarea rows="2" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ask for Mr Perera at accounts" />
       </label>
