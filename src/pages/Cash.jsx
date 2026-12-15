@@ -225,7 +225,7 @@ function BcBanked({ onDone }) {
   const [error, setError] = useState('');
   const [all, setAll] = useState(false);
   const load = useCallback(() => db.from('cash_bc_deposits')
-    .select('id, entry_no, posting_date, bank_code, document_no, description, amount, placed, refs, items:cash_bc_items(amount, closed_it, collection:collections(id, cshrc_no, customer_name, handover_id))')
+    .select('id, entry_no, line_id, source, posting_date, bank_code, document_no, description, amount, placed, refs, items:cash_bc_items(amount, closed_it, collection:collections(id, cshrc_no, customer_name, handover_id))')
     .is('undone_at', null).order('posting_date', { ascending: false }).order('entry_no', { ascending: false }).limit(200)
     .then(({ data, error: e }) => { if (e) setError(e.message); setRows(data ?? []); }), []);
   useEffect(() => { load(); }, [load]);
@@ -238,18 +238,20 @@ function BcBanked({ onDone }) {
   const shown = all ? rows : rows.slice(0, 10);
   return (
     <div className="facts">
-      <h2>Banked from the BC bank ledger</h2>
-      <p className="hint small">Each BC Bank Account Ledger upload banks the cash its deposits name in the description (a handover such as CH-00003, or CSHRC numbers), oldest receipts first. A receipt fully banked is closed.</p>
+      <h2>Banked from cash deposits (bank statement and BC)</h2>
+      <p className="hint small">A cash deposit on the bank statement (a credit tagged Cash deposit, or reading CASH DEP / CDM) or in the BC bank ledger
+        (&ldquo;Cash deposit&rdquo;, or naming a handover or CSHRC) banks the cash in hand by its amount: the receipts it names first, otherwise the oldest
+        cash received by that day. A receipt fully banked is closed. The same deposit in both is used once. Undo puts the cash back in hand.</p>
       {error && <p className="error">{error}</p>}
       <div className="table-wrap flat"><table className="table compact">
-        <thead><tr><th>Date</th><th>BC entry</th><th className="num">LKR</th><th>Receipts banked</th><th></th></tr></thead>
+        <thead><tr><th>Date</th><th>Deposit</th><th className="num">LKR</th><th>Receipts banked</th><th></th></tr></thead>
         <tbody>{shown.map((d) => (
           <tr key={d.id}>
             <td>{fmtDate(d.posting_date)}</td>
-            <td>{d.bank_code} · {d.document_no}<div className="muted small">{d.description}</div></td>
+            <td>{d.source === 'statement' ? 'Bank statement' : d.source === 'both' ? 'Bank statement and BC' : 'BC'}{d.document_no ? ` · ${d.document_no}` : ''}<div className="muted small">{d.description}</div></td>
             <td className="num">{lkr(d.amount)}{Number(d.amount) - Number(d.placed) > 0.004 && <div className="warn-text small">LKR {lkr(Number(d.amount) - Number(d.placed))} not placed</div>}</td>
             <td>{(d.items ?? []).length ? (d.items ?? []).map((i) => `${i.collection?.cshrc_no ?? ''} ${i.collection?.customer_name ?? ''} ${lkr(i.amount)}${i.closed_it ? ' (closed)' : ''}`).join('; ')
-              : <span className="warn-text small">Nothing in hand for {d.refs}</span>}</td>
+              : <span className="warn-text small">No cash in hand by that day{d.refs ? ` for ${d.refs}` : ''}</span>}</td>
             <td><button type="button" className="link small" disabled={busy} onClick={() => undo(d)}>Undo</button></td>
           </tr>
         ))}</tbody>

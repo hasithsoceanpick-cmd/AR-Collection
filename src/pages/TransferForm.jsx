@@ -79,6 +79,12 @@ export default function TransferForm() {
     }
   }
 
+  // A cheque deposit is set off by its cheque number: the bank line's amount becomes the amount.
+  function pickChequeLine(l) {
+    setLine(l);
+    if (l) { setAmount(Number(l.credit).toFixed(2)); setAmountTouched(true); setExact(Math.round(Number(l.credit) * 100) / 100); }
+  }
+
   const acct = fresh.find((a) => String(a.account_id) === String(accountId));
   const amountNum = Math.round((Number(String(amount).replace(/,/g, '')) || 0) * 100) / 100;
 
@@ -86,10 +92,10 @@ export default function TransferForm() {
   useEffect(() => {
     const t = setTimeout(() => {
       setExact(amountNum > 0 ? amountNum : null);
-      setLine((l) => (l && Math.round(Number(l.credit) * 100) / 100 === amountNum ? l : null));
+      if (method !== 'cheque') setLine((l) => (l && Math.round(Number(l.credit) * 100) / 100 === amountNum ? l : null));
     }, 400);
     return () => clearTimeout(t);
-  }, [amountNum]);
+  }, [amountNum]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function save(e, mode = 'send') {
     e?.preventDefault?.();
@@ -186,12 +192,18 @@ export default function TransferForm() {
             {' '}If today's transfer isn't listed, wait for finance's next upload.</span>}
         </label>
 
-        {accountId && exact != null && (
+        {accountId && method === 'cheque' && (
+          <div className="field"><span className="flabel">The bank line (cheque {chequeNo.trim() || '…'})</span>
+            <BankLinePicker accountId={Number(accountId)} chequeNos={[chequeNo.trim()]} value={line?.id} onChange={pickChequeLine} />
+            {line && <span className="hint">The amount is taken from the bank line: LKR {lkr(line.credit)}.</span>}
+          </div>
+        )}
+        {accountId && method !== 'cheque' && exact != null && (
           <div className="field"><span className="flabel">The bank line (LKR {lkr(exact)} only)</span>
             <BankLinePicker accountId={Number(accountId)} exact={exact} value={line?.id} onChange={pickLine} />
           </div>
         )}
-        {accountId && exact == null && <p className="hint">Enter the amount to see the matching bank lines.</p>}
+        {accountId && method !== 'cheque' && exact == null && <p className="hint">Enter the amount to see the matching bank lines.</p>}
 
         {!noReceipt && <ReceiptInput label="Receipt: one or more photos or PDFs" items={files} onChange={setFiles} />}
         <label className="check"><input type="checkbox" checked={noReceipt} onChange={(e) => setNoReceipt(e.target.checked)} /> No receipt available</label>

@@ -1708,3 +1708,12 @@ button.rec-row[aria-expanded="true"] { background: #FFF6E8; box-shadow: inset 3p
 .sb-cheques .cheque-entry { margin: 0; }
 .sb-cheques > .btn { justify-self: start; }
 .sb-bank .method-pick { margin-bottom: 0.25rem; }
+
+/* Sortable headings in the AR follow-up box lists */
+.fu-boxlist th { white-space: nowrap; }
+.fu-sort { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 0.3rem; font: inherit; color: inherit; }
+.fu-boxlist th.num .fu-sort { justify-content: flex-end; }
+.fu-sort:hover { text-decoration: underline; }
+.fu-sort:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 2px; }
+.fu-sort-mark { font-size: 0.7em; opacity: 0.45; }
+th[aria-sort="ascending"] .fu-sort-mark, th[aria-sort="descending"] .fu-sort-mark { opacity: 1; }

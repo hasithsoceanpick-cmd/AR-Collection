@@ -2,12 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { db, rpc } from '../lib/supabase';
 import { lkr } from '../lib/format';
 import { skipFinanceOnly } from '../lib/payhere';
-import BankLinePicker from './BankLinePicker';
+import BankLinePicker, { lineHasCheque } from './BankLinePicker';
 import StatementView from './StatementView';
 import ChequeLines, { suggestGroups } from './ChequeLines';
 import { useAuth } from '../lib/auth';
 
-const digits = (s) => String(s ?? '').replace(/\D/g, '').replace(/^0+/, '');
 // Can an amount be made up of some of the slip's cheques (one, several or all)?
 function canMake(amount, cheques) {
   const target = Math.round(Number(amount) * 100);
@@ -66,21 +65,15 @@ export default function DepositLink({ deposit, onDone }) {
     if (!usualWorks(cheques, bankLines, deposit.slip_total) && suggestGroups(cheques, bankLines, { depositDate: deposit.deposit_date }).complete) setByCheque(true);
   }, [admin, cheques, bankLines, deposit.slip_total, deposit.deposit_date]);
 
-  // Pre-select: a line carrying each cheque's number, else one with its exact amount,
-  // else a single line equal to the whole slip.
+  // Pre-select by cheque number only: the line carrying each cheque's number (never a line that
+  // merely has the same amount; two cheques of the same amount would be mixed up).
   function suggest(lines) {
-    const whole = lines.find((l) => Math.abs(Number(l.credit) - Number(deposit.slip_total)) < 0.005);
     const ids = [];
     for (const q of cheques ?? []) {
-      const n = digits(q.cheque_no);
-      const hit = lines.find((l) => !ids.includes(l.id) && Math.abs(Number(l.credit) - Number(q.amount)) < 0.005
-          && n && (digits(l.cheque_no) === n || l.narration.replace(/\D+/g, ' ').split(' ').map((x) => x.replace(/^0+/, '')).includes(n)))
-        || lines.find((l) => !ids.includes(l.id) && Math.abs(Number(l.credit) - Number(q.amount)) < 0.005);
+      const hit = lines.find((l) => !ids.includes(l.id) && lineHasCheque(l, q.cheque_no));
       if (hit) ids.push(hit.id);
     }
-    const sum = lines.filter((l) => ids.includes(l.id)).reduce((s, l) => s + Number(l.credit), 0);
-    if (Math.abs(sum - Number(deposit.slip_total)) < 0.005) return ids;
-    return whole ? [whole.id] : ids;
+    return ids;
   }
 
   const total = picked.reduce((s, l) => s + Number(l.credit), 0);
@@ -121,14 +114,14 @@ export default function DepositLink({ deposit, onDone }) {
   return (
     <div className="action">
       <h2>Match slip D-{deposit.id} to the bank</h2>
-      <p className="hint">Tick the money-in line(s) for this slip. Banks often show each cheque as its own line; lines carrying the cheque numbers are ticked for you. Every collection on the slip closes when you confirm.</p>
+      <p className="hint">Tick the money-in line(s) for this slip. Cheques are matched by their cheque number, not by amount: the lines carrying the slip&apos;s cheque numbers are shown and ticked for you. Every collection on the slip closes when you confirm.</p>
       {cheques === null ? <p className="muted">Loading…</p> : (
         <>
           <p className="hint">
-            {showAll ? 'Showing every unlinked money-in line on this account.'
-              : `Showing only lines of exactly LKR ${[...new Set([Number(deposit.slip_total), ...cheques.map((q) => Number(q.amount))])].map((a) => lkr(a)).join(', ')} (the slip total or one of its cheques).`}{' '}
+            {showAll ? 'Showing every unlinked money-in line on this account: tick only the lines that are this slip\'s cheques.'
+              : `Showing the lines carrying cheque ${cheques.map((q) => q.cheque_no).filter(Boolean).join(', ')}.`}{' '}
             <button type="button" className="link" onClick={() => { setShowAll((v) => !v); setPicked([]); }}>
-              {showAll ? 'Show exact amounts only' : 'Bank combined or split the cheques? Show all lines'}
+              {showAll ? 'Show the cheque numbers only' : 'Bank combined the cheques in one line, or shows no number? Show all lines'}
             </button>
           </p>
           {admin && (
@@ -137,7 +130,7 @@ export default function DepositLink({ deposit, onDone }) {
             </p>
           )}
           <BankLinePicker key={showAll ? 'all' : 'exact'} multiple accountId={deposit.account_id}
-            amounts={showAll ? null : [...new Set([Number(deposit.slip_total), ...cheques.map((q) => Number(q.amount))])]}
+            chequeNos={showAll ? null : cheques.map((q) => q.cheque_no)} hideAllLink
             value={picked.map((l) => l.id)} onChange={setPicked} suggest={suggest} />
         </>
       )}

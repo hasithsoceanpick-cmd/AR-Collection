@@ -363,7 +363,9 @@ export function RelinkPanel({ c, onDone, parked = false }) {
           <option value="">Choose the bank account</option>
           {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
         </select></label>
-      {accountId && <BankLinePicker accountId={Number(accountId)} exact={c.expected_amount} value={line?.id} onChange={setLine} />}
+      {accountId && (c.pay_method === 'cheque' && c.cheque_no
+        ? <BankLinePicker accountId={Number(accountId)} chequeNos={[c.cheque_no]} value={line?.id} onChange={setLine} />
+        : <BankLinePicker accountId={Number(accountId)} exact={c.expected_amount} value={line?.id} onChange={setLine} />)}
       {error && <p className="error">{error}</p>}
       <button className="btn primary" disabled={busy || !line} onClick={() => run(() => rpc(parked ? 'cc_send_parked' : 'cc_relink_transfer', { p_id: c.id, p_account_id: Number(accountId), p_line_id: line.id }))}>
         Link and send to finance
@@ -860,7 +862,7 @@ export function ResubmitPanel({ c, cheques = [], line = null, onDone }) {
                 : line ? <>Bank line: {fmtDate(line.txn_date)} · {line.account_name} · {line.narration} · LKR {lkr(line.credit)}</> : 'Not linked to a bank line.'}
                 {' '}<button type="button" className="link" onClick={() => setLineOpen((v) => !v)}>{lineOpen ? 'Close' : newLine ? 'Pick another' : 'Change the bank line'}</button>
                 {newLine && <> · <button type="button" className="link" onClick={() => setNewLine(null)}>Keep the old one</button></>}</p>
-              {lineOpen && <BankLinePicker showAccount value={newLine?.id ?? null} onChange={(l) => { setNewLine(l); setLineOpen(false); }} />}
+              {lineOpen && <BankLinePicker showAccount chequeNos={pm === 'cheque' ? [chqNo.trim()] : null} value={newLine?.id ?? null} onChange={(l) => { setNewLine(l); setLineOpen(false); }} />}
             </div>
           )}
           {fixedAmount && !hasCheques && !newLine && <p className="hint">{c.kind === 'cheque'
