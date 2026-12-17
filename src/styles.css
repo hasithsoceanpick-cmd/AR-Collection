@@ -1749,3 +1749,17 @@ th[aria-sort="ascending"] .fu-sort-mark, th[aria-sort="descending"] .fu-sort-mar
 .user-admin-form input { min-height: 32px; width: 14rem; }
 .ok { color: var(--green, #15803d); }
 @media (max-width: 520px) { .dn-item { flex-direction: column; } }
+
+/* 063: AR review summary on the Weekly review page */
+.rs-card { margin: 1rem 0; }
+.rs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr)); gap: 1rem 1.5rem; padding: 0 1rem 1rem; }
+.rs-grid > section { min-width: 0; overflow-x: auto; }
+.rs-grid h3 { margin: 0.6rem 0 0.4rem; font-size: 0.95rem; color: var(--navy, #1D2A5B); }
+.rs-table th { font-weight: 500; }
+.rs-bars { display: grid; gap: 0.3rem; margin-top: 0.6rem; }
+.rs-bar { display: grid; grid-template-columns: minmax(8rem, 15rem) 1fr 4.5rem; gap: 0.5rem; align-items: center; font-size: 0.8125rem; }
+.rs-bar-l { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted, #6b7280); }
+.rs-bar-t { height: 0.75rem; background: rgba(31, 78, 120, 0.08); border-radius: 3px; overflow: hidden; }
+.rs-bar-t i { display: block; height: 100%; background: #1F4E78; border-radius: 3px; }
+.rs-bar-v { text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 520px) { .rs-grid { grid-template-columns: 1fr; padding: 0 0.5rem 0.75rem; } .rs-bar { grid-template-columns: 7rem 1fr 4rem; } }

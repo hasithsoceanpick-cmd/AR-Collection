@@ -46,7 +46,7 @@ export default function MeetingUpload({ onDone, onClose }) {
     <div className="mi-card fu-meeting">
       <div className="mi-head">
         <div><h2>Upload the meeting Excel</h2>
-          <span className="muted small">The Overdue invoices Excel, filled in at the AR follow-up meeting: Promise date (or This week / This Friday / Next week / Month end in Note), Note and Remarks per invoice.</span></div>
+          <span className="muted small">The Overdue invoices Excel, filled in at the AR follow-up meeting: Promise date (or This week / This Friday / Next week / Month end in Note), the promised amount (Promises / Amount column; blank = all that is open), Note and Remarks per invoice.</span></div>
         <button type="button" className="link small" onClick={onClose}>Close</button>
       </div>
       <div className="fu-pad">
@@ -62,7 +62,7 @@ export default function MeetingUpload({ onDone, onClose }) {
             {groups.length > 0 && (
               <div className="table-wrap flat">
                 <table className="table fu-table">
-                  <thead><tr><th>Customer</th><th>Promise date</th><th>Invoices</th><th className="num">Amount (open now)</th><th>Replaces</th></tr></thead>
+                  <thead><tr><th>Customer</th><th>Promise date</th><th>Invoices</th><th className="num">Promised amount</th><th>Replaces</th></tr></thead>
                   <tbody>{groups.map((g) => (
                     <tr key={`${g.customer_no}${g.promised_on}`}>
                       <td data-label="Customer">{cust(g.customer_no)}</td>

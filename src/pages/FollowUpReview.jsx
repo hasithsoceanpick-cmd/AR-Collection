@@ -7,6 +7,10 @@ import { dmy, dmyTime, addDays, methodLabel } from '../lib/followup';
 import { STATE, CATEGORY, CLOSABLE, BROKEN_STATUS, weekStart, weekLabel, weekLong, pctOf, downloadWeekly, downloadNotesBook } from '../lib/review';
 import { Columns } from '../components/Charts';
 import { PALETTE } from '../lib/analysis';
+import ReviewSummary from '../components/ReviewSummary';
+import { reviewSummary } from '../lib/arSummary';
+import { meetingSheets, reviewSheets } from '../lib/arMeeting';
+import { writeXlsx, COMPANY } from '../lib/xlsxStyled';
 
 const cust = (r) => (
   <><Link to={`/customer/${encodeURIComponent(r.customer_no)}#follow-up`}>{r.name}</Link>
@@ -393,10 +397,14 @@ export default function FollowUpReview() {
     rpc('cc_ar_invoice_marks').then((l) => setMarks(Object.fromEntries((l ?? []).filter((m) => m.remark).map((m) => [`${m.customer_no}|${m.doc_no}`, m])))).catch(() => {});
   }, []);
 
+  const [RM, setRM] = useState(null);   // the review's marks: promise date, note, remark per overdue invoice
+  const S = useMemo(() => (R?.overdue && RM ? reviewSummary(R.overdue,
+    Object.fromEntries((RM.marks ?? []).map((m) => [`${m.customer_no}|${m.doc_no}`, m])), R.as_at) : null), [R, RM]);
   const load = useCallback(async () => {
     try {
-      const [r, w] = await Promise.all([rpc('cc_ar_review', { p_week: week, p_live: live }), rpc('cc_ar_review_weeks', { p_weeks: 12 })]);
-      setR(r); setW(w); setError('');
+      const [r, w, m] = await Promise.all([rpc('cc_ar_review', { p_week: week, p_live: live }), rpc('cc_ar_review_weeks', { p_weeks: 12 }),
+        rpc('cc_ar_review_marks', { p_week: week, p_live: live }).catch(() => null)]);
+      setR(r); setW(w); setRM(m); setError('');
     } catch (e) { setError(e.message); }
   }, [week, live]);
   useEffect(() => { setR(null); load(); }, [load]);
@@ -408,7 +416,17 @@ export default function FollowUpReview() {
     setBusy(kind);
     try {
       if (kind === 'weekly') await downloadWeekly(R, W);
-      else await downloadNotesBook(await rpc('cc_ar_review_book'));
+      else if (kind === 'sheet') {   // the blank AR review sheet: every overdue invoice now, to fill in at the meeting
+        const now = await rpc('cc_ar_review', { p_week: null, p_live: true });
+        await writeXlsx(`AR review sheet ${now.as_at}.xlsx`, meetingSheets({ invoices: now.overdue ?? [], t: now.as_at, mode: 'blank',
+          filterText: 'all overdue invoices on the AR follow-up list' }), { title: 'AR review sheet', company: COMPANY });
+      } else if (kind === 'review') {   // the completed review: Summary + the three sheets
+        const marks = Object.fromEntries((RM?.marks ?? []).map((m) => [`${m.customer_no}|${m.doc_no}`, m]));
+        const done = R.frozen && !R.live;
+        await writeXlsx(`AR review ${R.start}${done ? '' : ' (live)'}.xlsx`, reviewSheets({ rows: R.overdue ?? [], marks, asAt: R.as_at,
+          subtitle: `Weekly review ${weekLabel(R.start)}${done ? `, completed by ${R.frozen.by} on ${dmy(String(R.frozen.at).slice(0, 10))}` : ' (not completed: live figures)'}` }),
+        { title: 'AR review', company: COMPANY });
+      } else await downloadNotesBook(await rpc('cc_ar_review_book'));
     } catch (e) { setError(e.message); } finally { setBusy(''); }
   }
 
@@ -424,6 +442,10 @@ export default function FollowUpReview() {
       <div className="rv-downloads">
         <button type="button" className="btn" disabled={!R || !!busy} onClick={() => dl('weekly')}>{busy === 'weekly' ? 'Preparing…' : 'Download weekly summary'}</button>
         <button type="button" className="btn" disabled={!!busy} onClick={() => dl('notes')}>{busy === 'notes' ? 'Preparing…' : 'Download notes by customer'}</button>
+        <button type="button" className="btn" disabled={!!busy} onClick={() => dl('sheet')} title="Every overdue invoice, with Promises, Promise date, Note and Remarks to fill in at the meeting">{busy === 'sheet' ? 'Preparing…' : 'Download AR review sheet'}</button>
+        <button type="button" className="btn primary" disabled={!R || !RM || !!busy} onClick={() => dl('review')}
+          title={R?.frozen && !R?.live ? 'The completed review, with its Summary sheet' : 'Not completed yet: the live figures, with a Summary sheet'}>
+          {busy === 'review' ? 'Preparing…' : R?.frozen && !R?.live ? 'Download completed review' : 'Download review (live)'}</button>
       </div></div>
 
       <div className="rv-weekbar">
@@ -450,6 +472,7 @@ export default function FollowUpReview() {
         <>
           <Summary t={R.totals} R={R} />
           {R.overdue_totals && <OverdueSplit R={R} />}
+          {S && <ReviewSummary S={S} asAt={R.as_at} frozen={Boolean(R.frozen && !R.live && RM?.frozen)} />}
           {R.broken_totals && <Broken R={R} />}
           <Group kind="last_week" title="Due last week" sub={`Promised for ${weekLong(R.last_start)}, and what has come in.`} rows={cat('last_week')} canClose={canClose} onChanged={load}
             empty="No promises were due last week." />
