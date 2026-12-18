@@ -135,7 +135,7 @@ function PromisesOnTime({ more, failed }) {
 }
 
 // Overdue as % of the average monthly sales, one column per week for the last 13 weeks. Each week: overdue in BC at its end
-// (this week: today, AR follow-up's customers) ÷ (all customers' sales in the 13 weeks before it ÷ 3). Rolls forward every Monday.
+// (this week: today, AR follow-up's customers) ÷ (local customers' sales in the 13 weeks before it ÷ 3). Rolls forward every Monday.
 const dm = (d) => { const [, m, day] = String(d).split('-'); return [Number(day), ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(m) - 1]]; };
 function OverdueRatio({ r, failed }) {
   if (failed) return <div className="dash-tile db-ratio"><p className="muted small">Overdue as % of monthly sales shows once the 065 update has been run in the database.</p></div>;
@@ -184,7 +184,7 @@ function OverdueRatio({ r, failed }) {
       </div>
       {short_ && <p className="notice warn-notice small">The BC ledger in the app starts on {fmtDay(r.ledger_from)}, so the weeks marked * have less than 13 weeks of sales behind them and read high. Upload older ledger entries to fill them in.</p>}
       <p className="muted small">Each week: overdue in BC at the end of the week (this week: today), as on AR follow-up, ÷ the average monthly sales of the 13 weeks before that week:
-        all customers&apos; invoices less credit notes, ÷ 3. Both roll forward every Monday. Point at a column for the figures.</p>
+        local customers&apos; invoices less credit notes (no export, staff or no-group customers), ÷ 3. Both roll forward every Monday. Point at a column for the figures.</p>
     </div>
   );
 }
