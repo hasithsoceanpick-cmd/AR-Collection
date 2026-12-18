@@ -134,11 +134,55 @@ function PromisesOnTime({ more, failed }) {
   );
 }
 
-// Net receivable as % of the average monthly sales, one column per week for the last 13 weeks. Each week: overdue in BC at its end
-// (this week: today, AR follow-up's customers) less the bank credits not matched to a customer by then, ÷ (local customers' sales in
-// the 13 weeks before it ÷ 3). Rolls forward every Monday; this week's net receivable is the Net receivable tile's.
-const dm = (d) => { const [, m, day] = String(d).split('-'); return [Number(day), ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(m) - 1]]; };
+// Net receivable as % of the average monthly sales, a line over the last 13 weeks with the Good / Watch / Behind bands.
+// Each week: overdue in BC at its end (this week: today, AR follow-up's customers) less the bank credits not matched to a
+// customer by then, ÷ (local customers' sales in the 13 weeks before it ÷ 3). Rolls forward every Monday.
+// Reading: % × 30 ≈ days of sales overdue and unpaid. Up to 15% good, 15–30% watch, over 30% behind.
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dm = (d) => { const [, m, day] = String(d).split('-'); return [Number(day), MON[Number(m) - 1]]; };
+const GOOD = 15; const WATCH = 30;
+export const band = (p) => (p == null ? null : p <= GOOD ? { key: 'good', label: 'Good' } : p <= WATCH ? { key: 'watch', label: 'Watch' } : { key: 'behind', label: 'Behind' });
+export const daysOf = (p) => Math.round((p * 30) / 100);
+const meaning = (p) => { const d = daysOf(p); return d < 1 ? 'less than a day of sales is overdue and unpaid' : `about ${d} day${d === 1 ? '' : 's'} of sales ${d === 1 ? 'is' : 'are'} overdue and unpaid`; };
+
+function useWidth() {
+  const [el, setEl] = useState(null);
+  const [w, setW] = useState(0);
+  useEffect(() => {
+    if (!el) return undefined;
+    const set = () => setW(el.getBoundingClientRect().width);
+    set();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(set); ro.observe(el);
+    return () => ro.disconnect();
+  }, [el]);
+  return [setEl, w];
+}
+
+function RatioTip({ w }) {
+  const b = band(w.pct);
+  return (
+    <>
+      <p className="rt-head">Week of {fmtDay(w.from)}{w.current ? ' (to today)' : ''}</p>
+      {w.pct == null ? <p>No local sales in the 13 weeks before it, so no %.</p> : (
+        <>
+          <p className="rt-big"><strong>{Math.round(w.pct)}%</strong> means {meaning(w.pct)}. <span className={`rt-band ${b.key}`}>{b.label}</span></p>
+          <dl className="rt-calc">
+            <dt>Net receivable</dt><dd>overdue {short(w.overdue)} − {short(w.unidentified)} not identified = <strong>{short(w.net)}</strong></dd>
+            <dt>Monthly sales</dt><dd>sales {fmtDay(w.sales_from)} – {fmtDay(w.sales_to)} {short(w.sales)} ÷ 3 = <strong>{short(w.monthly)}</strong></dd>
+            <dt>%</dt><dd>{short(w.net)} ÷ {short(w.monthly)} = <strong>{Math.round(w.pct)}%</strong></dd>
+            <dt>Days</dt><dd>{Math.round(w.pct)}% × 30 days ≈ <strong>{daysOf(w.pct)} day{daysOf(w.pct) === 1 ? '' : 's'}</strong></dd>
+          </dl>
+          {w.short_history && <p className="muted small">Less than 13 weeks of sales in the app behind this week, so it reads high.</p>}
+        </>
+      )}
+    </>
+  );
+}
+
 function OverdueRatio({ r, failed }) {
+  const [setBox, width] = useWidth();
+  const [active, setActive] = useState(null);
   if (failed) return <div className="dash-tile db-ratio"><p className="muted small">Net receivable as % of monthly sales shows once the 065 update has been run in the database.</p></div>;
   if (!r) return <div className="dash-tile db-ratio"><p className="muted small">Loading net receivable against sales…</p></div>;
   const weeks = (r.weeks ?? []).map((w) => ({ ...w, pct: w.pct == null ? null : Number(w.pct), net: w.net ?? w.overdue, unidentified: w.unidentified ?? 0 }));
@@ -146,19 +190,30 @@ function OverdueRatio({ r, failed }) {
   const now = weeks[weeks.length - 1];
   const first = weeks.find((w) => w.pct != null);
   const diff = now.pct != null && first && first !== now ? Math.round(now.pct) - Math.round(first.pct) : null;
-  const top = Math.max(75, Math.ceil(Math.max(0, ...weeks.map((w) => w.pct ?? 0)) / 25) * 25);
-  const grid = []; for (let g = 0; g <= top; g += 25) grid.push(g);
+  const nowBand = band(now.pct);
   const short_ = weeks.some((w) => w.short_history);
-  const tip = (w) => `Week of ${fmtDay(w.from)}${w.current ? ' (to today)' : ''}\nAt ${fmtDay(w.as_at)}: overdue LKR ${lkr(w.overdue)}`
-    + ` less not identified LKR ${lkr(w.unidentified)} = net receivable LKR ${lkr(w.net)}\n`
-    + `Sales ${fmtDay(w.sales_from)} – ${fmtDay(w.sales_to)}: LKR ${lkr(w.sales)} ÷ 3 = LKR ${lkr(w.monthly)} a month\n`
-    + (w.pct == null ? 'No sales in those weeks' : `${w.pct}% of monthly sales`);
+
+  // chart geometry, in pixels of the box
+  const H = 260; const L = 40; const R = 58; const T = 14; const B = 34;
+  const top = Math.max(45, Math.ceil((Math.max(0, ...weeks.map((w) => w.pct ?? 0)) + 5) / 10) * 10);
+  const iw = Math.max(0, width - L - R); const ih = H - T - B; const pad = 16;
+  const step = weeks.length > 1 ? (iw - 2 * pad) / (weeks.length - 1) : 0;
+  const x = (i) => L + pad + i * step;
+  const y = (p) => T + ih - (Math.min(p, top) / top) * ih;
+  const segs = []; let cur = [];
+  weeks.forEach((w, i) => { if (w.pct == null) { if (cur.length) segs.push(cur); cur = []; } else cur.push(`${x(i).toFixed(1)},${y(w.pct).toFixed(1)}`); });
+  if (cur.length) segs.push(cur);
+  const ticks = [0, GOOD, WATCH, top];
+  const act = active == null ? null : weeks[active];
+  const narrow = width < 560;
+
   return (
     <div className="dash-tile db-ratio">
       <div className="db-hero-head">
         <div>
           <p className="dash-label">Net receivable as % of monthly sales <span className="muted small">(last 13 weeks)</span></p>
-          <p className="db-big">{now.pct == null ? '–' : `${Math.round(now.pct)}%`}</p>
+          <p className="db-big">{now.pct == null ? '–' : `${Math.round(now.pct)}%`}
+            {nowBand && <span className={`rt-band big ${nowBand.key}`}>{nowBand.label}</span>}</p>
         </div>
         {diff != null && (
           <div className={`db-pct ${diff > 0 ? 'low' : 'good'}`}>
@@ -167,28 +222,68 @@ function OverdueRatio({ r, failed }) {
           </div>
         )}
       </div>
+      {now.pct != null && <p className="db-meaning">{Math.round(now.pct)}% means {meaning(now.pct)}.</p>}
       <p className="muted small db-sub">This week: net receivable <strong title={`LKR ${lkr(now.net)}`}>{short(now.net)}</strong>
         {' '}(overdue {short(now.overdue)} less {short(now.unidentified)} not identified) ÷ average monthly sales{' '}
         <strong title={`LKR ${lkr(now.monthly)}`}>{short(now.monthly)}</strong> (sales {fmtDay(now.sales_from)} – {fmtDay(now.sales_to)} ÷ 3)</p>
-      <div className="db-cols" role="img" aria-label={weeks.map((w) => `Week of ${fmtDay(w.from)}: ${w.pct == null ? 'no sales' : `${Math.round(w.pct)}%`}`).join('; ')}>
-        {grid.map((g) => <div key={g} className="db-gl" style={{ bottom: `${(100 * g) / top}%` }}><span>{g}%</span></div>)}
-        <div className="db-col-row">
-          {weeks.map((w, i) => (
-            <div key={w.from} className={`db-col${i === 0 || w.current ? ' key' : ''}`} title={tip(w)}>
-              <span className="db-col-v">{w.pct == null ? '–' : `${Math.round(w.pct)}%`}{w.short_history ? '*' : ''}</span>
-              {w.pct != null && <span className={`db-col-bar${w.current ? ' now' : ''}`} style={{ height: `${(100 * Math.min(w.pct, top)) / top}%` }} />}
-            </div>
-          ))}
-        </div>
+
+      <div className="rt-box" ref={setBox} onMouseLeave={() => setActive(null)}>
+        {width > 0 && (
+          <svg width={width} height={H} role="img" className="rt-svg"
+            aria-label={`Net receivable as % of monthly sales by week: ${weeks.map((w) => `${fmtDay(w.from)} ${w.pct == null ? 'no sales' : `${Math.round(w.pct)}%`}`).join(', ')}`}>
+            <rect className="rt-zone behind" x={L} y={y(top)} width={iw} height={y(WATCH) - y(top)} />
+            <rect className="rt-zone watch" x={L} y={y(WATCH)} width={iw} height={y(GOOD) - y(WATCH)} />
+            <rect className="rt-zone good" x={L} y={y(GOOD)} width={iw} height={y(0) - y(GOOD)} />
+            {ticks.map((t) => (
+              <g key={t}>
+                <line className={`rt-grid${t === GOOD || t === WATCH ? ' th' : ''}`} x1={L} x2={L + iw} y1={y(t)} y2={y(t)} />
+                <text className="rt-ylab" x={L - 6} y={y(t) + 4} textAnchor="end">{t}%</text>
+              </g>
+            ))}
+            <text className="rt-zlab behind" x={L + iw + 6} y={(y(top) + y(WATCH)) / 2 + 4}>Behind</text>
+            <text className="rt-zlab watch" x={L + iw + 6} y={(y(WATCH) + y(GOOD)) / 2 + 4}>Watch</text>
+            <text className="rt-zlab good" x={L + iw + 6} y={(y(GOOD) + y(0)) / 2 + 4}>Good</text>
+            {segs.map((sg) => <polyline key={sg[0]} className="rt-line" points={sg.join(' ')} />)}
+            {act && <line className="rt-cross" x1={x(active)} x2={x(active)} y1={T} y2={T + ih} />}
+            {weeks.map((w, i) => (w.pct == null ? null : (
+              <g key={w.from}>
+                <circle className={`rt-dot ${band(w.pct).key}${w.current ? ' now' : ''}${w.short_history ? ' short' : ''}${active === i ? ' on' : ''}`}
+                  cx={x(i)} cy={y(w.pct)} r={active === i ? 7 : 5} />
+                {(!narrow || i === 0 || w.current || active === i) && (
+                  <text className="rt-vlab" x={x(i)} y={y(w.pct) - 11} textAnchor="middle">{Math.round(w.pct)}%{w.short_history ? '*' : ''}</text>
+                )}
+              </g>
+            )))}
+            {weeks.map((w, i) => { const [d, m] = dm(w.from); const showM = i === 0 || dm(weeks[i - 1].from)[1] !== m;
+              const last = i === weeks.length - 1;
+              return (narrow && i !== 0 && !last ? null : (
+                <text key={`x${w.from}`} className="rt-xlab" x={x(i)} y={T + ih + 16} textAnchor={narrow && last ? 'end' : 'middle'}>
+                  {d}{showM || narrow ? ` ${m}` : ''}{w.current && !narrow ? ' (now)' : ''}</text>
+              )); })}
+            {weeks.map((w, i) => (
+              <rect key={`h${w.from}`} className="rt-hit" x={x(i) - step / 2} y={T} width={Math.max(step, 24)} height={ih + 22}
+                tabIndex={0} role="button" aria-label={w.pct == null ? `Week of ${fmtDay(w.from)}: no sales` : `Week of ${fmtDay(w.from)}: ${Math.round(w.pct)}%, ${meaning(w.pct)}`}
+                onMouseEnter={() => setActive(i)} onFocus={() => setActive(i)} onBlur={() => setActive(null)} onClick={() => setActive(i)} />
+            ))}
+          </svg>
+        )}
+        {act && (
+          <div className={`rt-tip${x(active) > width / 2 ? ' left' : ''}`} role="status"
+            style={x(active) > width / 2 ? { right: Math.max(4, width - x(active) + 12) } : { left: Math.min(Math.max(4, x(active) + 12), Math.max(4, width - 300)) }}>
+            <RatioTip w={act} />
+          </div>
+        )}
       </div>
-      <div className="db-col-x" aria-hidden="true">
-        {weeks.map((w, i) => { const [d, m] = dm(w.from); const showM = i === 0 || dm(weeks[i - 1].from)[1] !== m;
-          return <span key={w.from}>{d}<br />{showM ? m : '\u00a0'}{w.current ? <><br />(now)</> : null}</span>; })}
-      </div>
+      <ul className="db-legend rt-legend">
+        <li><i className="db-dot rt-g" />Good: up to 15% (about 5 days)</li>
+        <li><i className="db-dot rt-w" />Watch: 15–30% (5–10 days)</li>
+        <li><i className="db-dot rt-b" />Behind: over 30% (10+ days)</li>
+      </ul>
       {short_ && <p className="notice warn-notice small">The BC ledger in the app starts on {fmtDay(r.ledger_from)}, so the weeks marked * have less than 13 weeks of sales behind them and read high. Upload older ledger entries to fill them in.</p>}
-      <p className="muted small">Each week: net receivable at the end of the week (this week: today, as on the Net receivable tile): overdue in BC for the
-        AR follow-up customers less the bank credits not matched to a customer by then; ÷ the average monthly sales of the 13 weeks before that week:
-        local customers&apos; invoices less credit notes (no export, staff, no-group or hidden-from-AR-follow-up customers), ÷ 3. Both roll forward every Monday. Point at a column for the figures.</p>
+      <p className="muted small">Point at a week (or tap it) for what it means and how it is worked out. Each week: net receivable at the end of the week
+        (this week: today, as on the Net receivable tile): overdue in BC for the AR follow-up customers less the bank credits not matched to a customer by then;
+        ÷ the average monthly sales of the 13 weeks before that week: local customers&apos; invoices less credit notes (no export, staff, no-group or
+        hidden-from-AR-follow-up customers), ÷ 3. % × 30 ≈ days of sales overdue. Both roll forward every Monday.</p>
     </div>
   );
 }

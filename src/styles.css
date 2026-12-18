@@ -1867,3 +1867,39 @@ th[aria-sort="ascending"] .fu-sort-mark, th[aria-sort="descending"] .fu-sort-mar
 .drop-list summary { cursor: pointer; }
 .drop-list .table-wrap { margin-top: 0.75rem; }
 .drop-list tr.hl td { background: #FFF4D6; }
+
+/* 069: net receivable % as a line with Good / Watch / Behind bands */
+.dash { --rt-good: #2E9E6B; --rt-watch: #C9821F; --rt-behind: #D9534F; --rt-line: #1D2A5B; }
+.db-meaning { margin: 0.1rem 0 0.4rem; font-size: 1.05rem; font-weight: 700; }
+.rt-band { display: inline-block; margin-left: 0.5rem; padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.75rem; font-weight: 700; vertical-align: middle; color: #fff; }
+.rt-band.big { font-size: 0.9rem; padding: 0.2rem 0.7rem; vertical-align: 0.6em; }
+.rt-band.good { background: #2E7D4F; } .rt-band.watch { background: #9A5B0E; } .rt-band.behind { background: #B3261E; }
+.rt-box { position: relative; margin: 0.5rem 0 0.25rem; min-height: 260px; }
+.rt-svg { display: block; overflow: visible; }
+.rt-zone.good { fill: var(--rt-good); opacity: 0.07; } .rt-zone.watch { fill: var(--rt-watch); opacity: 0.08; } .rt-zone.behind { fill: var(--rt-behind); opacity: 0.07; }
+.rt-grid { stroke: var(--rule); stroke-width: 1; }
+.rt-grid.th { stroke: #5A6377; stroke-dasharray: 5 4; }
+.rt-ylab, .rt-xlab { font-size: 11px; fill: var(--muted); }
+.rt-zlab { font-size: 12px; font-weight: 700; }
+.rt-zlab.good { fill: #2E7D4F; } .rt-zlab.watch { fill: #9A5B0E; } .rt-zlab.behind { fill: #B3261E; }
+.rt-line { fill: none; stroke: var(--rt-line); stroke-width: 2; stroke-linejoin: round; }
+.rt-cross { stroke: var(--rt-line); stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.6; }
+.rt-dot { stroke: #fff; stroke-width: 2; }
+.rt-dot.good { fill: var(--rt-good); } .rt-dot.watch { fill: var(--rt-watch); } .rt-dot.behind { fill: var(--rt-behind); }
+.rt-dot.short { fill: #fff; stroke-width: 2.5; }
+.rt-dot.short.good { stroke: var(--rt-good); } .rt-dot.short.watch { stroke: var(--rt-watch); } .rt-dot.short.behind { stroke: var(--rt-behind); }
+.rt-dot.now { stroke: var(--rt-line); }
+.rt-vlab { font-size: 11px; font-weight: 700; fill: var(--ink); paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+.rt-hit { fill: transparent; cursor: pointer; outline: none; }
+.rt-hit:focus-visible { stroke: #3E9FD6; stroke-width: 2; }
+.rt-tip { position: absolute; top: 0; width: min(300px, calc(100% - 8px)); background: #fff; border: 1px solid var(--rule); border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(30, 42, 94, 0.15); padding: 0.6rem 0.75rem; font-size: 0.8125rem; z-index: 3; pointer-events: none; }
+.rt-tip p { margin: 0 0 0.35rem; }
+.rt-head { font-weight: 700; color: var(--muted); }
+.rt-big { font-size: 0.9rem; }
+.rt-calc { display: grid; grid-template-columns: auto 1fr; gap: 0.15rem 0.6rem; margin: 0.25rem 0 0.2rem; }
+.rt-calc dt { color: var(--muted); }
+.rt-calc dd { margin: 0; font-variant-numeric: tabular-nums; }
+.db-dot.rt-g { background: var(--rt-good); } .db-dot.rt-w { background: var(--rt-watch); } .db-dot.rt-b { background: var(--rt-behind); }
+.rt-legend { margin: 0.5rem 0; }
+@media (max-width: 560px) { .rt-tip { left: 4px !important; right: 4px !important; width: auto; top: auto; bottom: 100%; } }
