@@ -128,7 +128,7 @@ function PromisesOnTime({ more, failed }) {
         <li><i className="db-dot id" />Paid on or before the promised date</li>
         <li><i className="db-dot unid" />Not paid on time (or not yet)</li>
       </ul>
-      <p className="muted small">Every promise counts in the week of its promised date, whether it has come due or not. Kept on time = the promised amount
+      <p className="muted small">Customers hidden from AR follow-up are left out. Every promise counts in the week of its promised date, whether it has come due or not. Kept on time = the promised amount
         paid in full on or before that date, no grace days. <Link to="/followup/promises">Open promises</Link></p>
     </div>
   );
@@ -184,7 +184,7 @@ function OverdueRatio({ r, failed }) {
       </div>
       {short_ && <p className="notice warn-notice small">The BC ledger in the app starts on {fmtDay(r.ledger_from)}, so the weeks marked * have less than 13 weeks of sales behind them and read high. Upload older ledger entries to fill them in.</p>}
       <p className="muted small">Each week: overdue in BC at the end of the week (this week: today), as on AR follow-up, ÷ the average monthly sales of the 13 weeks before that week:
-        local customers&apos; invoices less credit notes (no export, staff or no-group customers), ÷ 3. Both roll forward every Monday. Point at a column for the figures.</p>
+        local customers&apos; invoices less credit notes (no export, staff, no-group or hidden-from-AR-follow-up customers), ÷ 3. Both roll forward every Monday. Point at a column for the figures.</p>
     </div>
   );
 }
@@ -283,7 +283,7 @@ export default function Dashboard() {
       )}
 
       <p className="hint small dash-how">Collections are every bank credit on the statements in the app, identified or not, on the day it reached the bank,
-        plus cash finance received from handovers. Credits tagged Internal transfer or Other are left out.</p>
+        plus cash finance received from handovers. Credits tagged Internal transfer or Other, and money from customers hidden from AR follow-up, are left out.</p>
     </section>
   );
 }
