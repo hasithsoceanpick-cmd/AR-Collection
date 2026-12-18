@@ -134,6 +134,61 @@ function PromisesOnTime({ more, failed }) {
   );
 }
 
+// Overdue as % of the average monthly sales, one column per week for the last 13 weeks. Each week: overdue in BC at its end
+// (this week: today, AR follow-up's customers) ÷ (all customers' sales in the 13 weeks before it ÷ 3). Rolls forward every Monday.
+const dm = (d) => { const [, m, day] = String(d).split('-'); return [Number(day), ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(m) - 1]]; };
+function OverdueRatio({ r, failed }) {
+  if (failed) return <div className="dash-tile db-ratio"><p className="muted small">Overdue as % of monthly sales shows once the 065 update has been run in the database.</p></div>;
+  if (!r) return <div className="dash-tile db-ratio"><p className="muted small">Loading overdue against sales…</p></div>;
+  const weeks = (r.weeks ?? []).map((w) => ({ ...w, pct: w.pct == null ? null : Number(w.pct) }));
+  if (!weeks.length) return null;
+  const now = weeks[weeks.length - 1];
+  const first = weeks.find((w) => w.pct != null);
+  const diff = now.pct != null && first && first !== now ? Math.round(now.pct) - Math.round(first.pct) : null;
+  const top = Math.max(75, Math.ceil(Math.max(0, ...weeks.map((w) => w.pct ?? 0)) / 25) * 25);
+  const grid = []; for (let g = 0; g <= top; g += 25) grid.push(g);
+  const short_ = weeks.some((w) => w.short_history);
+  const tip = (w) => `Week of ${fmtDay(w.from)}${w.current ? ' (to today)' : ''}\nOverdue at ${fmtDay(w.as_at)}: LKR ${lkr(w.overdue)}\n`
+    + `Sales ${fmtDay(w.sales_from)} – ${fmtDay(w.sales_to)}: LKR ${lkr(w.sales)} ÷ 3 = LKR ${lkr(w.monthly)} a month\n`
+    + (w.pct == null ? 'No sales in those weeks' : `${w.pct}% of monthly sales`);
+  return (
+    <div className="dash-tile db-ratio">
+      <div className="db-hero-head">
+        <div>
+          <p className="dash-label">Overdue as % of monthly sales <span className="muted small">(last 13 weeks)</span></p>
+          <p className="db-big">{now.pct == null ? '–' : `${Math.round(now.pct)}%`}</p>
+        </div>
+        {diff != null && (
+          <div className={`db-pct ${diff > 0 ? 'low' : 'good'}`}>
+            <strong>{diff > 0 ? '+' : diff < 0 ? '−' : '±'}{Math.abs(diff)} pts</strong>
+            <span>since the week of {fmtDay(first.from)} ({Math.round(first.pct)}%)</span>
+          </div>
+        )}
+      </div>
+      <p className="muted small db-sub">This week: overdue <strong title={`LKR ${lkr(now.overdue)}`}>{short(now.overdue)}</strong> ÷ average monthly sales{' '}
+        <strong title={`LKR ${lkr(now.monthly)}`}>{short(now.monthly)}</strong> (sales {fmtDay(now.sales_from)} – {fmtDay(now.sales_to)} ÷ 3)</p>
+      <div className="db-cols" role="img" aria-label={weeks.map((w) => `Week of ${fmtDay(w.from)}: ${w.pct == null ? 'no sales' : `${Math.round(w.pct)}%`}`).join('; ')}>
+        {grid.map((g) => <div key={g} className="db-gl" style={{ bottom: `${(100 * g) / top}%` }}><span>{g}%</span></div>)}
+        <div className="db-col-row">
+          {weeks.map((w, i) => (
+            <div key={w.from} className={`db-col${i === 0 || w.current ? ' key' : ''}`} title={tip(w)}>
+              <span className="db-col-v">{w.pct == null ? '–' : `${Math.round(w.pct)}%`}{w.short_history ? '*' : ''}</span>
+              {w.pct != null && <span className={`db-col-bar${w.current ? ' now' : ''}`} style={{ height: `${(100 * Math.min(w.pct, top)) / top}%` }} />}
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="db-col-x" aria-hidden="true">
+        {weeks.map((w, i) => { const [d, m] = dm(w.from); const showM = i === 0 || dm(weeks[i - 1].from)[1] !== m;
+          return <span key={w.from}>{d}<br />{showM ? m : '\u00a0'}{w.current ? <><br />(now)</> : null}</span>; })}
+      </div>
+      {short_ && <p className="notice warn-notice small">The BC ledger in the app starts on {fmtDay(r.ledger_from)}, so the weeks marked * have less than 13 weeks of sales behind them and read high. Upload older ledger entries to fill them in.</p>}
+      <p className="muted small">Each week: overdue in BC at the end of the week (this week: today), as on AR follow-up, ÷ the average monthly sales of the 13 weeks before that week:
+        all customers&apos; invoices less credit notes, ÷ 3. Both roll forward every Monday. Point at a column for the figures.</p>
+    </div>
+  );
+}
+
 export default function Dashboard() {
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
@@ -142,8 +197,11 @@ export default function Dashboard() {
   const [ar, setAr] = useState(null);
   const [more, setMore] = useState(null);
   const [moreFailed, setMoreFailed] = useState(false);
+  const [ratio, setRatio] = useState(null);
+  const [ratioFailed, setRatioFailed] = useState(false);
   useEffect(() => { rpc('cc_dashboard').then(setD).catch((e) => setError(e.message)); }, []);
   useEffect(() => { rpc('cc_ar_worklist', { p_as_at: null }).then(setAr).catch(() => setAr({ rows: [] })); }, []);
+  useEffect(() => { rpc('cc_dashboard_ratio').then((x) => { if (x) setRatio(x); else setRatioFailed(true); }).catch(() => setRatioFailed(true)); }, []);
   useEffect(() => { rpc('cc_dashboard_more').then((m) => { if (m) setMore(m); else setMoreFailed(true); }).catch(() => setMoreFailed(true)); }, []);
 
   if (error) return <section><h1>Dashboard</h1><p className="error">{error}</p></section>;
@@ -189,6 +247,7 @@ export default function Dashboard() {
       </div>
 
       <PromisesOnTime more={more} failed={moreFailed} />
+      <OverdueRatio r={ratio} failed={ratioFailed} />
 
       {(d.stale_banks ?? []).length > 0 && (
         <div className="notice warn-notice small">
