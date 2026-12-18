@@ -10,6 +10,7 @@ import FollowUpPanel from '../components/FollowUpPanel';
 import CreditTerms from '../components/CreditTerms';
 import CustomerPin from '../components/CustomerPin';
 import { useAuth } from '../lib/auth';
+import { DropControl, DroppedNotice } from '../components/DropCustomer';
 
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 function period(key, to) {
@@ -55,7 +56,7 @@ export default function CustomerPage() {
     return data.lines.map((l) => { bal += Number(l.amount); return { ...l, balance: bal }; });
   }, [data]);
 
-  if (error) return <section className="wide"><p><Link to="/customer-list">All customers</Link></p><p className="error">{error}</p></section>;
+  if (error) return <section className="wide"><p><Link to="/customer-list">All customers</Link></p><DroppedNotice customerNo={no} /><p className="error">{error}</p></section>;
   if (!data) return <section className="wide"><p className="muted">Loading…</p></section>;
   const c = data.customer;
   const b = data.buckets;
@@ -181,6 +182,8 @@ export default function CustomerPage() {
           </div>
         )}
       </div>
+
+      <DropControl customerNo={c.customer_no || no} name={c.name} />
     </section>
   );
 }

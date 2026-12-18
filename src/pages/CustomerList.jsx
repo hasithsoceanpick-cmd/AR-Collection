@@ -6,6 +6,7 @@ import { lkr, fmtDate, todayISO } from '../lib/format';
 import { downloadNoTerms } from '../lib/aging';
 import { PAY_METHODS, payMethodLabel } from '../lib/followup';
 import LedgerStatus from '../components/LedgerStatus';
+import { DroppedList } from '../components/DropCustomer';
 
 // Every customer from BC with what they owe; each opens their ledger.
 export default function CustomerList() {
@@ -68,6 +69,7 @@ export default function CustomerList() {
       </div>
       <p className="lede">Every customer in BC's customer list with what they owe today. Open one for their ledger, open invoices and the receipts recorded in the app.</p>
       {error && <p className="error">{error}</p>}
+      <DroppedList highlight={params.get('dropped')} />
       <LedgerStatus status={data?.status} />
       {data === null ? <p className="muted">Loading…</p> : (
         <>
