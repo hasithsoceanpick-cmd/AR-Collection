@@ -134,13 +134,14 @@ function PromisesOnTime({ more, failed }) {
   );
 }
 
-// Overdue as % of the average monthly sales, one column per week for the last 13 weeks. Each week: overdue in BC at its end
-// (this week: today, AR follow-up's customers) ÷ (local customers' sales in the 13 weeks before it ÷ 3). Rolls forward every Monday.
+// Net receivable as % of the average monthly sales, one column per week for the last 13 weeks. Each week: overdue in BC at its end
+// (this week: today, AR follow-up's customers) less the bank credits not matched to a customer by then, ÷ (local customers' sales in
+// the 13 weeks before it ÷ 3). Rolls forward every Monday; this week's net receivable is the Net receivable tile's.
 const dm = (d) => { const [, m, day] = String(d).split('-'); return [Number(day), ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(m) - 1]]; };
 function OverdueRatio({ r, failed }) {
-  if (failed) return <div className="dash-tile db-ratio"><p className="muted small">Overdue as % of monthly sales shows once the 065 update has been run in the database.</p></div>;
-  if (!r) return <div className="dash-tile db-ratio"><p className="muted small">Loading overdue against sales…</p></div>;
-  const weeks = (r.weeks ?? []).map((w) => ({ ...w, pct: w.pct == null ? null : Number(w.pct) }));
+  if (failed) return <div className="dash-tile db-ratio"><p className="muted small">Net receivable as % of monthly sales shows once the 065 update has been run in the database.</p></div>;
+  if (!r) return <div className="dash-tile db-ratio"><p className="muted small">Loading net receivable against sales…</p></div>;
+  const weeks = (r.weeks ?? []).map((w) => ({ ...w, pct: w.pct == null ? null : Number(w.pct), net: w.net ?? w.overdue, unidentified: w.unidentified ?? 0 }));
   if (!weeks.length) return null;
   const now = weeks[weeks.length - 1];
   const first = weeks.find((w) => w.pct != null);
@@ -148,14 +149,15 @@ function OverdueRatio({ r, failed }) {
   const top = Math.max(75, Math.ceil(Math.max(0, ...weeks.map((w) => w.pct ?? 0)) / 25) * 25);
   const grid = []; for (let g = 0; g <= top; g += 25) grid.push(g);
   const short_ = weeks.some((w) => w.short_history);
-  const tip = (w) => `Week of ${fmtDay(w.from)}${w.current ? ' (to today)' : ''}\nOverdue at ${fmtDay(w.as_at)}: LKR ${lkr(w.overdue)}\n`
+  const tip = (w) => `Week of ${fmtDay(w.from)}${w.current ? ' (to today)' : ''}\nAt ${fmtDay(w.as_at)}: overdue LKR ${lkr(w.overdue)}`
+    + ` less not identified LKR ${lkr(w.unidentified)} = net receivable LKR ${lkr(w.net)}\n`
     + `Sales ${fmtDay(w.sales_from)} – ${fmtDay(w.sales_to)}: LKR ${lkr(w.sales)} ÷ 3 = LKR ${lkr(w.monthly)} a month\n`
     + (w.pct == null ? 'No sales in those weeks' : `${w.pct}% of monthly sales`);
   return (
     <div className="dash-tile db-ratio">
       <div className="db-hero-head">
         <div>
-          <p className="dash-label">Overdue as % of monthly sales <span className="muted small">(last 13 weeks)</span></p>
+          <p className="dash-label">Net receivable as % of monthly sales <span className="muted small">(last 13 weeks)</span></p>
           <p className="db-big">{now.pct == null ? '–' : `${Math.round(now.pct)}%`}</p>
         </div>
         {diff != null && (
@@ -165,7 +167,8 @@ function OverdueRatio({ r, failed }) {
           </div>
         )}
       </div>
-      <p className="muted small db-sub">This week: overdue <strong title={`LKR ${lkr(now.overdue)}`}>{short(now.overdue)}</strong> ÷ average monthly sales{' '}
+      <p className="muted small db-sub">This week: net receivable <strong title={`LKR ${lkr(now.net)}`}>{short(now.net)}</strong>
+        {' '}(overdue {short(now.overdue)} less {short(now.unidentified)} not identified) ÷ average monthly sales{' '}
         <strong title={`LKR ${lkr(now.monthly)}`}>{short(now.monthly)}</strong> (sales {fmtDay(now.sales_from)} – {fmtDay(now.sales_to)} ÷ 3)</p>
       <div className="db-cols" role="img" aria-label={weeks.map((w) => `Week of ${fmtDay(w.from)}: ${w.pct == null ? 'no sales' : `${Math.round(w.pct)}%`}`).join('; ')}>
         {grid.map((g) => <div key={g} className="db-gl" style={{ bottom: `${(100 * g) / top}%` }}><span>{g}%</span></div>)}
@@ -183,7 +186,8 @@ function OverdueRatio({ r, failed }) {
           return <span key={w.from}>{d}<br />{showM ? m : '\u00a0'}{w.current ? <><br />(now)</> : null}</span>; })}
       </div>
       {short_ && <p className="notice warn-notice small">The BC ledger in the app starts on {fmtDay(r.ledger_from)}, so the weeks marked * have less than 13 weeks of sales behind them and read high. Upload older ledger entries to fill them in.</p>}
-      <p className="muted small">Each week: overdue in BC at the end of the week (this week: today), as on AR follow-up, ÷ the average monthly sales of the 13 weeks before that week:
+      <p className="muted small">Each week: net receivable at the end of the week (this week: today, as on the Net receivable tile): overdue in BC for the
+        AR follow-up customers less the bank credits not matched to a customer by then; ÷ the average monthly sales of the 13 weeks before that week:
         local customers&apos; invoices less credit notes (no export, staff, no-group or hidden-from-AR-follow-up customers), ÷ 3. Both roll forward every Monday. Point at a column for the figures.</p>
     </div>
   );
