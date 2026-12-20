@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { rpc } from '../lib/supabase';
 import { lkr, fmtDay } from '../lib/format';
+import { BASIS, BasisSwitch, usePromiseBasis } from '../components/PromiseBasis';
 
 // Finance Admins: the net receivable (overdue less money not identified yet), this week's collections against the average of the last 13 full Monday–Sunday weeks
 // (rolling forward every Monday), and each of those weeks, split identified / not identified yet.
@@ -92,9 +93,14 @@ function Receivables({ w, more }) {
 // Promises kept on time over the last four Monday–Sunday weeks: every promise counts in the week of its promised date,
 // due or not; hit = paid in full on or before the promised date.
 function PromisesOnTime({ more, failed }) {
+  const [basis, setBasis] = usePromiseBasis();
   if (failed) return <div className="dash-tile db-prom"><p className="muted small">Promises kept on time shows once the 064 update has been run in the database.</p></div>;
   if (!more) return <div className="dash-tile db-prom"><p className="muted small">Loading promises…</p></div>;
-  const weeks = (more.promises ?? []).map((w) => ({ ...w, amount: n(w.amount), hit: n(w.hit_amount), n: n(w.n), hitN: n(w.hit_n) }));
+  const hasToday = (more.promises ?? []).some((w) => w.today_amount !== undefined);
+  const b = hasToday ? basis : 'date';
+  const B = BASIS[b];
+  const weeks = (more.promises ?? []).map((w) => ({ ...w, amount: n(w.amount), n: n(w.n),
+    hit: n(b === 'today' ? w.today_amount : w.hit_amount), hitN: n(b === 'today' ? w.today_n : w.hit_n) }));
   const tot = weeks.reduce((a, w) => ({ amount: a.amount + w.amount, hit: a.hit + w.hit, n: a.n + w.n, hitN: a.hitN + w.hitN }), { amount: 0, hit: 0, n: 0, hitN: 0 });
   const scale = Math.max(1, ...weeks.map((w) => w.amount));
   const p = pct(tot.hit, tot.amount);
@@ -102,7 +108,7 @@ function PromisesOnTime({ more, failed }) {
     <div className="dash-tile db-prom">
       <div className="db-hero-head">
         <div>
-          <p className="dash-label">Promises kept on time{weeks.length > 0 && <span className="muted small"> (last 4 weeks, {range(weeks[0].from, weeks[weeks.length - 1].to)})</span>}</p>
+          <p className="dash-label">{b === 'today' ? 'Promises paid by today' : 'Promises kept on time'}{weeks.length > 0 && <span className="muted small"> (last 4 weeks, {range(weeks[0].from, weeks[weeks.length - 1].to)})</span>}</p>
           <p className="db-big">{p == null ? '–' : `${p}%`}</p>
         </div>
         <div className="db-pct good">
@@ -110,12 +116,13 @@ function PromisesOnTime({ more, failed }) {
           <span>of {short(tot.amount)} promised · {tot.hitN} of {tot.n} promise{tot.n === 1 ? '' : 's'}</span>
         </div>
       </div>
+      {hasToday && <BasisSwitch basis={b} onChange={setBasis} />}
       <ol className="db-rows db-prom-rows">
         {weeks.map((w) => (
           <li key={w.from} className="db-row">
             <span className="db-wk">{range(w.from, w.to)}{w.current ? ' (now)' : ''}</span>
             {w.n === 0 ? <span className="muted small">No promises</span> : (
-              <div className="db-track" title={`Promised LKR ${lkr(w.amount)}\nPaid on time LKR ${lkr(w.hit)}`}>
+              <div className="db-track" title={`Promised LKR ${lkr(w.amount)}\n${B.paid} LKR ${lkr(w.hit)}`}>
                 {w.hit > 0 && <span className="db-seg id" style={{ width: `${(100 * w.hit) / scale}%` }} />}
                 {w.amount - w.hit > 0.005 && <span className="db-seg unid" style={{ width: `${(100 * (w.amount - w.hit)) / scale}%` }} />}
               </div>
@@ -125,11 +132,12 @@ function PromisesOnTime({ more, failed }) {
         ))}
       </ol>
       <ul className="db-legend">
-        <li><i className="db-dot id" />Paid on or before the promised date</li>
-        <li><i className="db-dot unid" />Not paid on time (or not yet)</li>
+        <li><i className="db-dot id" />{B.paid}</li>
+        <li><i className="db-dot unid" />{B.notPaid}</li>
       </ul>
-      <p className="muted small">Customers hidden from AR follow-up are left out. Every promise counts in the week of its promised date, whether it has come due or not. Kept on time = the promised amount
-        paid in full on or before that date, no grace days. <Link to="/followup/promises">Open promises</Link></p>
+      <p className="muted small">Customers hidden from AR follow-up are left out. Every promise counts in the week of its promised date, whether it has come due or not.
+        {b === 'today' ? ' As of today = the promised amount paid in full by today, however late.' : ' Kept on time = the promised amount paid in full on or before that date, no grace days.'}
+        {' '}<Link to="/followup/promises">Open promises</Link></p>
     </div>
   );
 }

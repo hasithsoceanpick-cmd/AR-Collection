@@ -1903,3 +1903,22 @@ th[aria-sort="ascending"] .fu-sort-mark, th[aria-sort="descending"] .fu-sort-mar
 .db-dot.rt-g { background: var(--rt-good); } .db-dot.rt-w { background: var(--rt-watch); } .db-dot.rt-b { background: var(--rt-behind); }
 .rt-legend { margin: 0.5rem 0; }
 @media (max-width: 560px) { .rt-tip { left: 4px !important; right: 4px !important; width: auto; top: auto; bottom: 100%; } }
+
+/* 070: by the promised date / as of today */
+.basis-switch { display: inline-flex; border: 1px solid var(--navy, #2E3A87); border-radius: 6px; overflow: hidden; margin: 0.25rem 0 0.75rem; }
+.basis-switch button { min-height: 36px; padding: 0.3rem 0.85rem; font: inherit; font-size: 0.875rem; font-weight: 700; background: #fff; color: var(--navy, #2E3A87); border: 0; cursor: pointer; }
+.basis-switch button + button { border-left: 1px solid var(--navy, #2E3A87); }
+.basis-switch button.on { background: var(--navy, #2E3A87); color: #fff; }
+.basis-switch button:focus-visible { outline: 3px solid #3E9FD6; outline-offset: -3px; }
+.fu-basis { padding-top: 0; }
+.fu-basis p { margin: 0 0 0.5rem; }
+.fu-broken-btn { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 0.1rem; min-height: 44px; padding: 0.25rem 0.55rem; font: inherit;
+  color: var(--red); background: #FDF1F0; border: 1px solid #F0B8B3; border-radius: 6px; cursor: pointer; text-align: right; }
+.fu-broken-btn:hover { background: #FBE3E1; }
+.fu-broken-btn:focus-visible { outline: 3px solid #3E9FD6; outline-offset: 2px; }
+.fu-broken-btn .small { font-size: 0.75rem; }
+.fu-weektable tr.fu-picked > * { background: #FFF4D6; }
+.fu-broken-list { scroll-margin-top: 1rem; border-top: 1px solid var(--rule); }
+.fu-broken-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.5rem 1rem; padding: 0.9rem 1rem 0; }
+.fu-broken-head h3 { margin: 0; font-size: 1.05rem; }
+.fu-short { color: var(--red); }

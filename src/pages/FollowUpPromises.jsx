@@ -1,9 +1,10 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSticky } from '../lib/sticky';
 import { Link } from 'react-router-dom';
 import { rpc } from '../lib/supabase';
 import { lkr, todayISO } from '../lib/format';
 import { PROMISE, methodLabel, dmy, addDays } from '../lib/followup';
+import { BASIS, BasisSwitch, usePromiseBasis } from '../components/PromiseBasis';
 
 const PERIODS = [
   { key: '30', label: 'Last 30 days', range: (t) => [addDays(t, -30), t] },
@@ -20,73 +21,78 @@ const weeksOf = (ym) => {
   const end = monthEnd(ym);
   return [1, 8, 15, 22, 29].filter((d) => d <= end).map((d, i) => ({ n: i + 1, from: d, to: i === 4 ? end : d + 6 }));
 };
-const DUE = ['kept', 'part_kept', 'broken'];
-const OPEN = ['open', 'due_today', 'grace'];
-// The hit rate of a set of promises: kept ÷ due by number; received ÷ promised by value (part kept counts what came in).
-function hitOf(list) {
-  const due = list.filter((r) => DUE.includes(r.status));
-  const kept = due.filter((r) => r.status === 'kept');
-  const promised = due.reduce((a, r) => a + Number(r.amount), 0);
-  const received = due.reduce((a, r) => a + (r.status === 'kept' ? Number(r.amount) : r.status === 'part_kept' ? Math.min(Number(r.received), Number(r.amount)) : 0), 0);
-  return {
-    n: list.filter((r) => r.status !== 'cancelled').length, due: due.length, kept: kept.length,
-    part: due.filter((r) => r.status === 'part_kept').length, broken: due.filter((r) => r.status === 'broken').length,
-    open: list.filter((r) => OPEN.includes(r.status)).length, promised, received,
-    rateN: due.length ? Math.round((1000 * kept.length) / due.length) / 10 : null,
-    rateV: promised > 0 ? Math.round((1000 * received) / promised) / 10 : null,
-  };
-}
 const Rate = ({ v }) => (v == null ? <span className="muted">–</span> : (
   <span className="fu-rate"><strong>{v}%</strong><span className="fu-rate-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, v)}%` }} /></span></span>
 ));
 
-// The month's promises week by week (by the date promised), with the hit rate of each week and of the month.
-function WeeklyHitRate({ today }) {
+// The month's promises week by week (by the date promised): kept (paid in full) by the promised date or as of today,
+// broken (date passed, not paid in full) and not due yet. Clicking a Broken figure lists those promises below.
+const sum = (l, f) => l.reduce((a, r) => a + Number(f(r) || 0), 0);
+function WeeklyPromises({ today }) {
   const months = useMemo(() => {
     const out = [];
     const y = +today.slice(0, 4); const m = +today.slice(5, 7);
-    for (let k = 1; k >= -11; k -= 1) {
-      const d = new Date(Date.UTC(y, m - 1 + k, 1));
-      out.push(d.toISOString().slice(0, 7));
-    }
+    for (let k = 1; k >= -11; k -= 1) out.push(new Date(Date.UTC(y, m - 1 + k, 1)).toISOString().slice(0, 7));
     return out;
   }, [today]);
   const [ym, setYm] = useState(today.slice(0, 7));
   const [owner, setOwner] = useState('');
+  const [basis, setBasis] = usePromiseBasis();
+  const [pick, setPick] = useState(null);           // { key, label } of the Broken figure clicked
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  const listRef = useRef(null);
   useEffect(() => {
     let live = true;
-    setData(null); setError('');
-    rpc('cc_ar_promises', { p_from: `${ym}-01`, p_to: `${ym}-${String(monthEnd(ym)).padStart(2, '0')}` })
-      .then((d) => { if (live) setData(d); }).catch((e) => { if (live) setError(e.message); });
+    setData(null); setError(''); setPick(null);
+    rpc('cc_ar_promise_hits', { p_from: `${ym}-01`, p_to: `${ym}-${String(monthEnd(ym)).padStart(2, '0')}` })
+      .then((d) => { if (live) setData(d); })
+      .catch((e) => { if (live) setError(/cc_ar_promise_hits/.test(e.message) ? 'This table needs the 070 update in the database.' : e.message); });
     return () => { live = false; };
   }, [ym]);
+  useEffect(() => { if (pick && listRef.current) listRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, [pick]);
   const owners = useMemo(() => {
     const m = new Map();
     for (const r of data?.rows ?? []) m.set(r.owner_id ?? 'none', r.owner ?? 'Unassigned');
-    return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+    return [...m.entries()].sort((x, y) => x[1].localeCompare(y[1]));
   }, [data]);
-  const rows = (data?.rows ?? []).filter((r) => !owner || (r.owner_id ?? 'none') === owner);
-  const weeks = weeksOf(ym).map((w) => ({ ...w, h: hitOf(rows.filter((r) => { const d = +r.promised_on.slice(8, 10); return r.promised_on.slice(0, 7) === ym && d >= w.from && d <= w.to; })) }));
-  const month = hitOf(rows.filter((r) => r.promised_on.slice(0, 7) === ym));
+  const B = BASIS[basis];
+  const rows = (data?.rows ?? []).filter((r) => !owner || (r.owner_id ?? 'none') === owner)
+    .map((r) => {
+      const paid = Number(basis === 'today' ? r.paid_today : r.paid_by_date);
+      const hit = basis === 'today' ? r.hit_today : r.hit_date;
+      return { ...r, paid, hit, state: hit ? 'kept' : r.promised_on < today ? 'broken' : 'notdue', short: Math.max(0, Number(r.amount) - paid) };
+    });
+  const stats = (l) => {
+    const k = l.filter((r) => r.state === 'kept'); const br = l.filter((r) => r.state === 'broken'); const nd = l.filter((r) => r.state === 'notdue');
+    const amt = sum(l, (r) => r.amount); const kAmt = sum(k, (r) => r.amount);
+    return { l, n: l.length, amt, k: k.length, kAmt, b: br.length, bAmt: sum(br, (r) => r.amount), bShort: sum(br, (r) => r.short),
+      nd: nd.length, ndAmt: sum(nd, (r) => r.amount), rate: amt > 0 ? Math.round((1000 * kAmt) / amt) / 10 : null, broken: br };
+  };
+  const inWeek = (r, w) => { const d = +r.promised_on.slice(8, 10); return r.promised_on.slice(0, 7) === ym && d >= w.from && d <= w.to; };
   const mon = MON[+ym.slice(5, 7) - 1];
-  const started = (w) => `${ym}-${String(w.from).padStart(2, '0')}` <= today;
-  const line = (label, sub, h, cls, future) => (
-    <tr className={cls}>
+  const weeks = weeksOf(ym).map((w) => ({ ...w, key: `w${w.n}`, label: `Week ${w.n} (${w.from} to ${w.to} ${mon})`, h: stats(rows.filter((r) => inWeek(r, w))) }));
+  const month = { key: 'month', label: `${MONTHS[+ym.slice(5, 7) - 1]} ${ym.slice(0, 4)}`, h: stats(rows.filter((r) => r.promised_on.slice(0, 7) === ym)) };
+  const picked = pick ? (pick.key === 'month' ? month : weeks.find((w) => w.key === pick.key)) : null;
+  const Pair = ({ n, amt }) => (n ? <><strong>{n}</strong><div className="muted small">{lkr(amt)}</div></> : <span className="muted">0</span>);
+  const line = (w, label, sub, cls) => (
+    <tr className={`${cls}${pick?.key === w.key ? ' fu-picked' : ''}`} key={w.key}>
       <th scope="row">{label}{sub && <div className="muted small">{sub}</div>}</th>
-      <td className="num">{h.n}</td><td className="num">{h.due}</td><td className="num">{h.kept}</td><td className="num">{h.part}</td><td className="num">{h.broken}</td>
-      <td className="num">{h.open || ''}</td>
-      <td className="num">{h.due ? <Rate v={h.rateN} /> : <span className="muted small">{future ? 'not started' : h.open ? 'not due yet' : '–'}</span>}</td>
-      <td className="num">{h.due ? lkr(h.promised) : ''}</td><td className="num">{h.due ? lkr(h.received) : ''}</td>
-      <td className="num">{h.due ? <Rate v={h.rateV} /> : ''}</td>
+      <td className="num"><Pair n={w.h.n} amt={w.h.amt} /></td>
+      <td className="num"><Pair n={w.h.k} amt={w.h.kAmt} /></td>
+      <td className="num">{w.h.b ? (
+        <button type="button" className="fu-broken-btn" onClick={() => setPick({ key: w.key })} aria-label={`Show the ${w.h.b} broken promises of ${w.label}`}>
+          <strong>{w.h.b}</strong><span className="small">{lkr(w.h.bAmt)}</span></button>
+      ) : <span className="muted">0</span>}</td>
+      <td className="num"><Pair n={w.h.nd} amt={w.h.ndAmt} /></td>
+      <td className="num">{w.h.n ? <><Rate v={w.h.rate} /><div className="muted small">{w.h.k} of {w.h.n}</div></> : <span className="muted small">no promises</span>}</td>
     </tr>
   );
   return (
     <div className="mi-card fu-weekly">
       <div className="mi-head fu-weekly-head">
-        <div><h2>Hit rate by week</h2>
-          <span className="muted small">Promises by the date promised: week 1 is the 1st to the 7th, week 5 the 29th to the month end. Due = kept, part kept or broken.</span></div>
+        <div><h2>Promises by week</h2>
+          <span className="muted small">By the date promised: week 1 is the 1st to the 7th, week 5 the 29th to the month end. Every promise counts, due or not.</span></div>
         <div className="fu-weekly-pick">
           <select value={ym} onChange={(e) => setYm(e.target.value)} aria-label="Month">
             {months.map((m) => <option key={m} value={m}>{MONTHS[+m.slice(5, 7) - 1]} {m.slice(0, 4)}{m === today.slice(0, 7) ? ' (this month)' : ''}</option>)}
@@ -99,19 +105,62 @@ function WeeklyHitRate({ today }) {
           )}
         </div>
       </div>
+      <div className="fu-pad fu-basis">
+        <BasisSwitch basis={basis} onChange={setBasis} />
+        <p className="muted small">{basis === 'today'
+          ? <><strong>Kept</strong> = the promised amount paid in full by today, however late. <strong>Broken</strong> = its date has passed and it still isn&apos;t paid in full.</>
+          : <><strong>Kept</strong> = the promised amount paid in full on or before the promised date (no grace days). <strong>Broken</strong> = its date has passed and it wasn&apos;t paid in full by then.</>}
+          {' '}<strong>Not due yet</strong> = its date is today or later. Kept % = kept LKR ÷ promised LKR. Click a Broken figure to see those promises.</p>
+      </div>
       {error && <p className="error fu-pad">{error}</p>}
       {!data && !error && <p className="muted fu-pad">Loading…</p>}
       {data && (
-        <div className="table-wrap flat">
-          <table className="table fu-weektable">
-            <thead><tr><th scope="col">Week</th><th scope="col" className="num">Promises</th><th scope="col" className="num">Due</th><th scope="col" className="num">Kept</th>
-              <th scope="col" className="num">Part kept</th><th scope="col" className="num">Broken</th><th scope="col" className="num">Still open</th>
-              <th scope="col" className="num">Hit rate by number</th><th scope="col" className="num">Promised LKR</th><th scope="col" className="num">Received LKR</th>
-              <th scope="col" className="num">Hit rate by value</th></tr></thead>
-            <tbody>{weeks.map((w) => <Fragment key={w.n}>{line(`Week ${w.n}`, `${w.from} to ${w.to} ${mon}`, w.h, '', !started(w))}</Fragment>)}</tbody>
-            <tfoot>{line(`${MONTHS[+ym.slice(5, 7) - 1]} ${ym.slice(0, 4)}`, 'the whole month', month, 'fu-weektotal', `${ym}-01` > today)}</tfoot>
-          </table>
-        </div>
+        <>
+          <div className="table-wrap flat">
+            <table className="table fu-weektable">
+              <thead><tr><th scope="col">Week</th><th scope="col" className="num">Promised</th><th scope="col" className="num">Kept</th>
+                <th scope="col" className="num">Broken</th><th scope="col" className="num">Not due yet</th><th scope="col" className="num">Kept %</th></tr></thead>
+              <tbody>{weeks.map((w) => line(w, `Week ${w.n}`, `${w.from} to ${w.to} ${mon}`, ''))}</tbody>
+              <tfoot>{line(month, month.label, 'the whole month', 'fu-weektotal')}</tfoot>
+            </table>
+          </div>
+          <div ref={listRef} className="fu-broken-list" id="broken-promises">
+            {!picked ? (
+              month.h.b ? <p className="muted small fu-pad">Click a Broken figure above to list those promises here.</p> : null
+            ) : (
+              <>
+                <div className="fu-broken-head">
+                  <h3>Broken promises: {picked.label} <span className="muted small">({B.label.toLowerCase()})</span></h3>
+                  <div className="row">
+                    {picked.key !== 'month' && month.h.b > picked.h.b && <button type="button" className="link" onClick={() => setPick({ key: 'month' })}>All {month.h.b} this month</button>}
+                    <button type="button" className="link" onClick={() => setPick(null)}>Close</button>
+                  </div>
+                </div>
+                <p className="muted small fu-pad">{picked.h.b} promise{picked.h.b === 1 ? '' : 's'} for {lkr(picked.h.bAmt)}; still short {lkr(picked.h.bShort)}.</p>
+                <div className="table-wrap flat">
+                  <table className="table fu-table">
+                    <thead><tr><th>Customer</th><th>Promised for</th><th className="num">Promised</th><th className="num">Paid by the date</th>
+                      <th className="num">Paid by today</th><th className="num">Still short</th><th>Owner</th><th>Promise made</th></tr></thead>
+                    <tbody>{picked.h.broken.map((r) => (
+                      <tr key={r.id}>
+                        <td data-label="Customer"><Link to={`/customer/${encodeURIComponent(r.customer_no)}#follow-up`}>{r.name}</Link>
+                          <div className="muted small">{r.customer_no}{r.invoices?.length ? ` · ${r.invoices.map((i) => i.doc_no).join(', ')}` : ''}</div>
+                          {r.ended_how && <div className="muted small">{r.ended_how === 'revised' ? 'Changed to a new promise after its date' : r.ended_how === 'cancelled' ? 'Cancelled after its date' : 'Closed after its date'}</div>}</td>
+                        <td data-label="Promised for">{dmy(r.promised_on)}</td>
+                        <td data-label="Promised" className="num"><strong>{lkr(r.amount)}</strong>{r.method && <div className="muted small">{methodLabel(r.method)}</div>}</td>
+                        <td data-label="Paid by the date" className="num">{Number(r.paid_by_date) > 0 ? lkr(r.paid_by_date) : <span className="muted">–</span>}</td>
+                        <td data-label="Paid by today" className="num">{Number(r.paid_today) > 0 ? lkr(r.paid_today) : <span className="muted">–</span>}</td>
+                        <td data-label="Still short" className="num"><strong className="fu-short">{lkr(r.short)}</strong></td>
+                        <td data-label="Owner">{r.owner ?? <span className="muted">Unassigned</span>}</td>
+                        <td data-label="Promise made">{dmy(r.at)}<div className="muted small">{r.by}</div></td>
+                      </tr>
+                    ))}</tbody>
+                  </table>
+                </div>
+              </>
+            )}
+          </div>
+        </>
       )}
     </div>
   );
@@ -138,10 +187,11 @@ export default function FollowUpPromises() {
     <section className="wide follow-up">
       <div className="page-head"><div>
         <h1>Promises to pay</h1>
-        <p className="lede">A promise is <strong>kept</strong> when the receipts the app records from the customer reach the amount by the promised date plus the grace days,
-          or when its invoices close in the ledger. Less than that is <strong>part kept</strong>; nothing is <strong>broken</strong>.</p>
+        <p className="lede">The weekly table judges every promise by its own date, or as of today: paid in full counts as kept.
+          The status list further down still allows the grace days: there a promise is <strong>kept</strong> when the receipts reach the amount by the promised date plus the grace days,
+          <strong> part kept</strong> when some of it came in, and <strong>broken</strong> when none did.</p>
       </div></div>
-      <WeeklyHitRate today={t} />
+      <WeeklyPromises today={t} />
       <div className="chips" role="group" aria-label="Promised dates">
         {PERIODS.map((p) => <button key={p.key} type="button" className={period === p.key ? 'chip on' : 'chip'} aria-pressed={period === p.key} onClick={() => setPeriod(p.key)}>{p.label}</button>)}
       </div>
