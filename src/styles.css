@@ -1967,7 +1967,7 @@ th[aria-sort="ascending"] .fu-sort-mark, th[aria-sort="descending"] .fu-sort-mar
 
 /* 075: dashboard — tools, driver collections, money on its way breakdown */
 .db-head-tools { gap: 0.75rem; align-items: center; flex-wrap: wrap; }
-.db-drv { max-width: none; margin-top: 1.25rem; border-top: 4px solid var(--navy); }
+.db-drv { border-top: 4px solid var(--navy); }
 .db-link { color: inherit; text-decoration: none; display: inline-block; }
 .db-link:hover { text-decoration: underline; }
 .db-drv-split { display: flex; gap: 1.25rem; flex-wrap: wrap; }
@@ -2011,3 +2011,42 @@ th[aria-sort="ascending"] .fu-sort-mark, th[aria-sort="descending"] .fu-sort-mar
 .due-day ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
 .due-day li { display: flex; gap: 0.5rem; align-items: baseline; flex-wrap: wrap; }
 .due-day li .num { margin-left: auto; font-variant-numeric: tabular-nums; }
+
+/* 075: three tiles across (net receivable, this week, driver collections) */
+.db-grid > .dash-tile { flex: 1 1 19rem; }
+.db-drv .db-hero-head { flex-wrap: wrap; }
+.db-drv .db-drv-split { margin-top: 0.75rem; }
+
+/* 075: the Download menu */
+.db-dl { position: relative; }
+.db-dl > summary { list-style: none; cursor: pointer; }
+.db-dl > summary::-webkit-details-marker { display: none; }
+.db-dl > summary::after { content: ' ▾'; }
+.db-dl-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 16rem; background: var(--surface, #fff); border: 1px solid var(--rule);
+  border-radius: 10px; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14); padding: 0.35rem; display: grid; }
+.db-dl-menu button { display: grid; gap: 0.1rem; text-align: left; background: none; border: 0; border-radius: 8px; padding: 0.55rem 0.7rem; font: inherit; color: inherit; cursor: pointer; }
+.db-dl-menu button:hover:not(:disabled), .db-dl-menu button:focus-visible { background: var(--band, #f3f5f9); }
+.db-dl-menu button:disabled { opacity: 0.5; cursor: default; }
+.db-dl-menu span { font-size: 0.8125rem; color: var(--muted); }
+
+/* 075: PDF of the graphs (print → Save as PDF): the four tiles, A4 landscape */
+.db-print-head { display: none; }
+@media print {
+  body.print-dash .sec-bar, body.print-dash .sec-tabs, body.print-dash .backbar, body.print-dash .db-head-tools, body.print-dash .page-head,
+  body.print-dash .db-onway-tile, body.print-dash .db-toggle, body.print-dash .db-weeks, body.print-dash .db-uploads, body.print-dash .dash-how,
+  body.print-dash .warn-notice, body.print-dash .dash .error, body.print-dash .dash .btn, body.print-dash .pb-switch, body.print-dash .notice { display: none !important; }
+  body.print-dash .db-print-head { display: flex; gap: 0.75rem; align-items: baseline; font-size: 11pt; color: #1D2A5B; border-bottom: 2px solid #1D2A5B;
+    padding-bottom: 4pt; margin-bottom: 8pt; }
+  body.print-dash .db-print-head span { margin-left: auto; font-size: 9pt; color: #555; }
+  body.print-dash .dash { max-width: none !important; }
+  body.print-dash .dash-tile { break-inside: avoid; page-break-inside: avoid; box-shadow: none; margin-top: 8pt !important; padding: 10pt 12pt; }
+  body.print-dash .db-grid { gap: 8pt; flex-wrap: nowrap; }
+  body.print-dash .db-grid > .dash-tile { flex: 1 1 0; }
+  body.print-dash a { color: inherit; text-decoration: none; }
+  body.print-dash * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  /* compact: the explanations stay on screen; page 1 = the three tiles + promises, page 2 = the % of sales chart */
+  body.print-dash .dash { zoom: 0.86; }
+  body.print-dash .dash-tile > p.muted.small, body.print-dash .db-brackets + .db-legend + p { display: none !important; }
+  body.print-dash .db-ratio { break-before: page; page-break-before: always; }
+}
+.db-drv .db-drv-fig { align-items: flex-start; }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { rpc, db, COLLECTION_SELECT } from '../lib/supabase';
 import DashDrivers from '../components/DashDrivers';
@@ -381,8 +381,23 @@ export default function Dashboard() {
     return rpc('cc_dashboard_on_way').then((x) => { setOnWayItems(x ?? []); return x ?? []; })
       .catch((e) => { setOnWayError(e.message.includes('cc_dashboard_on_way') ? 'This shows once the 075 update has been run in the database.' : e.message); return []; });
   }, [onWayItems]);
-  // the dashboard as an Excel workbook
+  // the dashboard as an Excel workbook, or the graphs as a PDF (the browser's print → Save as PDF, A4 landscape)
   const [xl, setXl] = useState({ busy: false, error: '' });
+  const dlRef = useRef(null);
+  const [printedAt, setPrintedAt] = useState('');
+  const printPdf = () => {
+    const t = new Date(); const p2 = (v) => String(v).padStart(2, '0');
+    setPrintedAt(`${p2(t.getDate())}/${p2(t.getMonth() + 1)}/${t.getFullYear()} ${p2(t.getHours())}:${p2(t.getMinutes())}`);
+    const st = document.createElement('style');
+    st.textContent = '@page { size: A4 landscape; margin: 9mm; }';
+    document.head.appendChild(st);
+    document.body.classList.add('print-dash');
+    const done = () => { document.body.classList.remove('print-dash'); st.remove(); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    const old = document.title;
+    document.title = `Collections dashboard ${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())}`;
+    setTimeout(() => { window.print(); document.title = old; setTimeout(done, 1000); }, 150);
+  };
   const download = async () => {
     setXl({ busy: true, error: '' });
     try {
@@ -412,9 +427,18 @@ export default function Dashboard() {
       <div className="page-head"><h1>Dashboard</h1>
         <div className="row db-head-tools">
           <label className="db-check small"><input type="checkbox" checked={showUploads} onChange={toggleUploads} /> Show upload dates</label>
-          <button type="button" className="btn small" onClick={download} disabled={xl.busy || !ar || !drivers}>{xl.busy ? 'Making the file…' : 'Download to Excel'}</button>
+          <details className="db-dl" ref={dlRef}>
+            <summary className="btn small">{xl.busy ? 'Making the file…' : 'Download'}</summary>
+            <div className="db-dl-menu" role="menu">
+              <button type="button" role="menuitem" disabled={xl.busy || !ar || !drivers} onClick={() => { dlRef.current.open = false; download(); }}>
+                <strong>Excel workbook</strong><span>Every figure, with the detail behind it</span></button>
+              <button type="button" role="menuitem" disabled={!ar || !drivers || !more} onClick={() => { dlRef.current.open = false; printPdf(); }}>
+                <strong>PDF of the graphs</strong><span>The tiles and charts on one page, to save as PDF</span></button>
+            </div>
+          </details>
         </div></div>
       {xl.error && <p className="error small">{xl.error}</p>}
+      <div className="db-print-head" aria-hidden="true"><strong>Oceanpick (Pvt) Ltd</strong> · Collections dashboard <span>As at {printedAt}</span></div>
       {showUploads && <BcUploads />}
 
       <div className="db-grid">
@@ -439,6 +463,7 @@ export default function Dashboard() {
         </ul>
         <p className="muted small">Average of the last 13 full weeks, {range(d.from, d.to)}; it moves forward every Monday.</p>
       </div>
+      <DashDrivers rows={drivers} error={driversError} short={short} />
       </div>
       {showWay && ar && (
         <div className="dash-tile db-onway-tile">
@@ -448,7 +473,6 @@ export default function Dashboard() {
         </div>
       )}
 
-      <DashDrivers rows={drivers} error={driversError} short={short} />
       <PromisesOnTime more={more} failed={moreFailed} />
       <OverdueRatio r={ratio} failed={ratioFailed} />
 
