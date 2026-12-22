@@ -183,6 +183,12 @@ export function CollectPanel({ c, onDone, asFinance }) {
         <span>Total LKR {lkr(total)}</span>
         {diff !== 0 && <span>{diff > 0 ? 'More' : 'Less'} than expected by LKR {lkr(Math.abs(diff))}. Finance and sales will be notified.</span>}
       </div>
+      {list.length > 1 && (() => {
+        const inv = (c.settlement ?? []).reduce((t, x) => t + Math.max(0, Number(x.remaining_amount) || 0), 0);
+        return inv > 0 && Math.abs(total - inv) < 0.005
+          ? <p className="hint ok-text">The {list.length} cheques add up to the invoices Sales gave (LKR {lkr(inv)}), so the app shares the invoices across them and finance can receive them straight away.</p>
+          : <p className="hint">With {list.length} cheques that don&apos;t add up to the invoices Sales gave, Sales will be asked which invoices each cheque pays.</p>;
+      })()}
       <label className="field"><span className="flabel">Note (optional)</span>
         <textarea rows="2" value={note} onChange={(e) => setNote(e.target.value)} placeholder={diff !== 0 ? 'Why is the amount different?' : ''} />
       </label>
@@ -880,7 +886,7 @@ export function ResubmitPanel({ c, cheques = [], line = null, onDone }) {
             <textarea rows="2" value={instructions} onChange={(e) => setInstructions(e.target.value)} placeholder="E.g. BB-01435 in full, the balance to BB-01367" /></label>
           <label className="field"><span className="flabel">Note for finance (optional)</span>
             <textarea rows="2" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Customer short paid; balance next week" /></label>
-          {(hasCheques ? qs.length : cheques.length) > 1 && <p className="hint">There are {hasCheques ? qs.length : cheques.length} cheques: after you send it, you'll be asked again which invoices each cheque pays.</p>}
+          {(hasCheques ? qs.length : cheques.length) > 1 && <p className="hint">There are {hasCheques ? qs.length : cheques.length} cheques. If they add up to the invoices, the app shares the invoices across them; if not, you'll be asked which invoices each cheque pays.</p>}
           {progress && <p className="hint">{progress}</p>}
           {error && <p className="error">{error}</p>}
           <div className="row">

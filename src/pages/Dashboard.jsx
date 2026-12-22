@@ -20,6 +20,53 @@ export const short = (x) => {
 const PARTS = [['identified', 'Identified', 'id'], ['unidentified', 'Not identified yet', 'unid']];
 const split = (w) => ({ ...w, total: n(w.total), unidentified: n(w.unidentified), identified: n(w.total) - n(w.unidentified) });
 const SHOW_KEY = 'cc.dash.weeks';
+const UPLOADS_KEY = 'cc.dash.uploads';
+
+// 21/12/2026 15:30 (date first, month then year)
+const dmyTime = (x) => {
+  const t = new Date(x); const p = (v) => String(v).padStart(2, '0');
+  return `${p(t.getDate())}/${p(t.getMonth() + 1)}/${t.getFullYear()} ${p(t.getHours())}:${p(t.getMinutes())}`;
+};
+const ago = (x) => {
+  const a = new Date(x); const b = new Date(); a.setHours(0, 0, 0, 0); b.setHours(0, 0, 0, 0);
+  const days = Math.round((b - a) / 86400000);
+  return days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;
+};
+
+// The last time each Business Central file reached the app, by whom and from which file, as the pages they're uploaded on.
+const UPLOAD_GROUPS = [
+  ['sales', 'Customers page', 'Sales upload these (Finance can too)', '/customers'],
+  ['finance', 'Business Central tab', 'Finance upload these', '/bc-check'],
+];
+const UPLOAD_NOTE = { history: 'The same upload as Detailed Customer Ledger Entries on the Business Central tab.', cust_ledger: 'The same upload as Customer ledger history on the Customers page.' };
+function BcUploads() {
+  const [rows, setRows] = useState(null);
+  const [error, setError] = useState('');
+  useEffect(() => { rpc('cc_bc_upload_dates').then((r) => setRows(r ?? [])).catch((e) => setError(e.message)); }, []);
+  if (error) return <div className="dash-tile db-uploads"><h2>BC uploads</h2><p className="error small">{error}</p></div>;
+  if (!rows) return <div className="dash-tile db-uploads"><h2>BC uploads</h2><p className="muted small">Loading…</p></div>;
+  return (
+    <div className="dash-tile db-uploads">
+      <h2>Latest BC uploads</h2>
+      {UPLOAD_GROUPS.map(([team, page, who, to]) => (
+        <div key={team}>
+          <h3 className="db-up-team"><Link to={to}>{page}</Link> <span className="db-up-who">· {who}</span></h3>
+          <table className="db-up-table">
+            <thead><tr><th scope="col">File</th><th scope="col">Last uploaded</th><th scope="col">By</th><th scope="col">From</th></tr></thead>
+            <tbody>{rows.filter((r) => r.team === team).map((r) => (
+              <tr key={r.kind}>
+                <td>{r.label}{UPLOAD_NOTE[r.kind] && <span className="muted small db-up-note">{UPLOAD_NOTE[r.kind]}</span>}</td>
+                <td>{r.done_at ? <><strong>{dmyTime(r.done_at)}</strong> <span className="muted small">({ago(r.done_at)})</span></> : <span className="muted">Not uploaded yet</span>}</td>
+                <td>{r.by ?? '—'}</td>
+                <td className="small">{r.file ?? ''}{r.rows ? <span className="muted"> · {Number(r.rows).toLocaleString()} rows</span> : null}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 // One week as a bar: identified (green) and not identified (red), on a scale shared by all bars,
 // with the weekly average as a dashed line. No empty track: the bar is only as long as what was collected.
@@ -300,6 +347,8 @@ export default function Dashboard() {
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
   const [showWeeks, setShowWeeks] = useState(() => { try { return localStorage.getItem(SHOW_KEY) === '1'; } catch { return false; } });
+  const [showUploads, setShowUploads] = useState(() => { try { return localStorage.getItem(UPLOADS_KEY) === '1'; } catch { return false; } });
+  const toggleUploads = (e) => { const v = e.target.checked; setShowUploads(v); try { localStorage.setItem(UPLOADS_KEY, v ? '1' : '0'); } catch { /* ignore */ } };
   const toggleWeeks = () => setShowWeeks((v) => { try { localStorage.setItem(SHOW_KEY, v ? '0' : '1'); } catch { /* ignore */ } return !v; });
   const [ar, setAr] = useState(null);
   const [more, setMore] = useState(null);
@@ -327,7 +376,9 @@ export default function Dashboard() {
 
   return (
     <section className="dash wide">
-      <div className="page-head"><h1>Dashboard</h1></div>
+      <div className="page-head"><h1>Dashboard</h1>
+        <label className="db-check small"><input type="checkbox" checked={showUploads} onChange={toggleUploads} /> Show BC upload dates</label></div>
+      {showUploads && <BcUploads />}
 
       <div className="db-grid">
       <Receivables w={ar} more={more} />

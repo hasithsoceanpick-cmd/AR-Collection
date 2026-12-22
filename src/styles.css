@@ -1922,3 +1922,25 @@ th[aria-sort="ascending"] .fu-sort-mark, th[aria-sort="descending"] .fu-sort-mar
 .fu-broken-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.5rem 1rem; padding: 0.9rem 1rem 0; }
 .fu-broken-head h3 { margin: 0; font-size: 1.05rem; }
 .fu-short { color: var(--red); }
+
+/* 072: BC upload dates on the dashboard */
+.db-check { display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer; color: var(--muted, inherit); }
+.db-check input { width: 1rem; height: 1rem; margin: 0; }
+.dash-tile.db-uploads { max-width: none; margin-bottom: 1rem; }
+.db-uploads h2 { margin: 0 0 0.5rem; font-size: 1rem; }
+.db-up-team { margin: 0.9rem 0 0.25rem; font-size: 0.875rem; }
+.db-up-team a { color: inherit; }
+.db-up-who { font-weight: 400; color: var(--muted, inherit); font-size: 0.8125rem; }
+.db-up-note { display: block; font-size: 0.75rem; }
+.db-up-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; table-layout: fixed; }
+.db-up-table th:nth-child(1) { width: 32%; } .db-up-table th:nth-child(2) { width: 28%; } .db-up-table th:nth-child(3) { width: 12%; }
+.db-up-table td { overflow-wrap: anywhere; }
+.db-up-table th { text-align: left; font-weight: 600; font-size: 0.75rem; color: var(--muted, inherit); padding: 0.25rem 0.5rem 0.25rem 0; border-bottom: 1px solid var(--rule); }
+.db-up-table td { padding: 0.4rem 0.5rem 0.4rem 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+@media (max-width: 640px) {
+  .db-up-table thead { display: none; }
+  .db-up-table tr { display: grid; grid-template-columns: 1fr; padding: 0.4rem 0; border-bottom: 1px solid var(--rule); }
+  .db-up-table { table-layout: auto; }
+  .db-up-table td { border: 0; padding: 0.05rem 0; }
+  .db-up-table td:first-child { font-weight: 600; }
+}

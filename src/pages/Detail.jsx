@@ -155,7 +155,7 @@ export default function Detail() {
       {isCheque && (isDriver || isFinance) && c.status === 'assigned' && <CollectPanel c={c} onDone={load} asFinance={!isDriver} />}
       {isCheque && c.split_needed && !c.split_at && role === 'sales' && isCreator && cheques.length > 1 && <SplitPanel c={c} cheques={cheques} onDone={load} />}
       {isCheque && isFinance && c.status === 'collected' && <ReceivePanel c={c} onDone={load} />}
-      {isCheque && c.split_needed && c.split_at && <SplitSummary cheques={cheques} />}
+      {isCheque && c.split_needed && c.split_at && <SplitSummary cheques={cheques} auto={!c.split_by} />}
       {isCheque && (isDriver || isFinance) && c.status === 'received' && (
         <div className="action quiet">
           <Link className="btn primary" to="/deposits">Record the deposit slip</Link>
@@ -329,7 +329,7 @@ export default function Detail() {
   );
 }
 
-function SplitSummary({ cheques }) {
+function SplitSummary({ cheques, auto }) {
   const [rows, setRows] = useState(null);
   useEffect(() => {
     db.from('cheque_allocations').select('cheque_id, document_no, amount').in('cheque_id', cheques.map((q) => q.id)).order('id')
@@ -338,7 +338,8 @@ function SplitSummary({ cheques }) {
   if (!rows) return null;
   return (
     <div className="facts">
-      <h2>Sales' split of invoices across the cheques</h2>
+      <h2>{auto ? 'Invoices shared across the cheques' : "Sales' split of invoices across the cheques"}</h2>
+      {auto && <p className="hint">The cheques add up to the invoices Sales gave, so the app shared them out: a cheque for exactly an invoice's amount pays that invoice, the rest in order.</p>}
       <ul className="plain">{cheques.map((q) => (
         <li key={q.id}>Cheque {q.cheque_no} (LKR {lkr(q.amount)}): {rows.filter((r) => r.cheque_id === q.id).map((r) => `${r.document_no} ${lkr(r.amount)}`).join(', ') || 'nothing'}</li>
       ))}</ul>
