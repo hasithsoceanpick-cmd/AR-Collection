@@ -10,7 +10,7 @@ const KIND = { deposit: 'Deposit slip', batch: 'Card batch', payout: 'PayHere', 
 
 // How each kind is matched to its bank credit (the same actions as on its own page).
 const MATCH = {
-  deposit: (w, lineId) => rpc('cc_link_deposit', { p_deposit_id: w.id, p_line_ids: [lineId] }),
+  deposit: (w, lineId, lineIds) => rpc('cc_link_deposit', { p_deposit_id: w.id, p_line_ids: lineIds ?? [lineId] }),
   batch: (w, lineId) => rpc('cc_merchant_link_line', { p_batch_id: w.id, p_line_id: lineId }),
   payout: (w, lineId) => rpc('cc_payhere_link_line', { p_payout_id: w.id, p_line_id: lineId }),
 };
@@ -53,7 +53,10 @@ export default function MoneyIn() {
   const focusRef = useRef(null);
 
   const load = useCallback(async () => {
-    try { setData(await rpc('cc_money_in')); } catch (e) { setError(e.message); }
+    try {
+      const [d, cq] = await Promise.all([rpc('cc_money_in'), rpc('cc_money_in_cheque_pairs').catch(() => [])]);
+      setData({ ...d, cheque_pairs: cq ?? [] });
+    } catch (e) { setError(e.message); }
   }, []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (focus && data) focusRef.current?.scrollIntoView({ block: 'center' }); }, [focus, data]);
@@ -69,8 +72,20 @@ export default function MoneyIn() {
   const keep = (x) => acc === 'all' || x.account_id === acc;
   const byLine = useMemo(() => Object.fromEntries(credits.map((c) => [c.id, c])), [credits]);
   const byItem = useMemo(() => Object.fromEntries(waiting.map((w) => [`${w.kind}-${w.id}`, w])), [waiting]);
-  const pairs = (data?.pairs ?? []).map((p) => ({ ...p, line: byLine[p.line_id], item: byItem[`${p.kind}-${p.id}`] }))
-    .filter((p) => p.line && p.item && keep(p.line));
+  // A slip whose cheques the bank shows as separate lines (each cheque's number and amount): one pair with all its lines.
+  const chequePairs = (data?.cheque_pairs ?? []).map((p) => ({ ...p, lines: (p.line_ids ?? []).map((id) => byLine[id]), item: byItem[`${p.kind}-${p.id}`] }))
+    .filter((p) => p.item && p.lines.length > 0 && p.lines.every(Boolean));
+  const chequeLineIds = new Set(chequePairs.flatMap((p) => p.line_ids));
+  const chequeSlips = new Set(chequePairs.map((p) => `${p.kind}-${p.id}`));
+  const pairs = [
+    ...chequePairs.map((p) => ({ ...p, line: p.lines[0] })),
+    ...(data?.pairs ?? []).filter((p) => !chequeSlips.has(`${p.kind}-${p.id}`) && !chequeLineIds.has(p.line_id))
+      .map((p) => ({ ...p, line: byLine[p.line_id], item: byItem[`${p.kind}-${p.id}`] })),
+  ].filter((p) => p.line && p.item && keep(p.line));
+  const doMatch = (p) => MATCH[p.kind](p.item, p.line_id, p.line_ids);
+  const matchedText = (p) => (p.line_ids
+    ? `${p.item.ref} matched to its ${p.line_ids.length} cheque lines on ${p.line.account}, LKR ${lkr(p.lines.reduce((t, l) => t + Number(l.amount), 0))}.`
+    : `${p.item.ref} matched to the ${p.line.account} credit of ${fmtDate(p.line.date)}, LKR ${lkr(p.line.amount)}.`);
   const shownCredits = credits.filter(keep);
   const listCredits = all || focus ? shownCredits : shownCredits.slice(0, 40);
   const shownWaiting = waiting.filter(keep);
@@ -78,14 +93,14 @@ export default function MoneyIn() {
 
   async function match(p) {
     setBusy(`${p.kind}-${p.id}`); setError(''); setMsg('');
-    try { await MATCH[p.kind](p.item, p.line_id); setMsg(`${p.item.ref} matched to the ${p.line.account} credit of ${fmtDate(p.line.date)}, LKR ${lkr(p.line.amount)}.`); await after(); }
+    try { await doMatch(p); setMsg(matchedText(p)); await after(); }
     catch (e) { setError(`${p.item.ref}: ${e.message}`); } finally { setBusy(null); }
   }
   async function matchAll() {
     setBusy('all'); setError(''); setMsg('');
     let done = 0; const failed = [];
     for (const p of pairs) {
-      try { await MATCH[p.kind](p.item, p.line_id); done += 1; } catch (e) { failed.push(`${p.item.ref}: ${e.message}`); }
+      try { await doMatch(p); done += 1; } catch (e) { failed.push(`${p.item.ref}: ${e.message}`); }
     }
     setMsg(`${done} matched.`); if (failed.length) setError(failed.join(' '));
     setBusy(null); await after();
@@ -113,17 +128,27 @@ export default function MoneyIn() {
 
       <div className="mi-card">
         <div className="mi-head">
-          <div><h2>Likely matches ({pairs.length})</h2><span className="muted small">The same amount on the same bank within a few days, and nothing else fits either side.</span></div>
+          <div><h2>Likely matches ({pairs.length})</h2><span className="muted small">The same amount on the same bank within a few days, and nothing else fits either side. A slip of several cheques is found cheque by cheque: each cheque&apos;s number and amount on its own bank line.</span></div>
           {pairs.length > 1 && <button className="btn primary small" type="button" disabled={busy !== null} onClick={matchAll}>{busy === 'all' ? 'Matching…' : `Match all ${pairs.length}`}</button>}
         </div>
         {pairs.length === 0 && <p className="muted mi-empty">No likely pairs right now. Match the rest on each item&apos;s own page (links below).</p>}
         {pairs.map((p) => (
           <div className="mi-pair" key={`${p.kind}-${p.id}`}>
+            {p.lines ? (
+              <div className="mi-side">
+                <span className="muted small">{p.lines.length} bank lines · {p.line.account}</span>
+                <ul className="mi-chq">{p.cheques.map((q) => { const l = byLine[q.line_id]; return (
+                  <li key={q.line_id}><span>{fmtDate(l.date)} · cheque <strong>{q.cheque_no}</strong> <span className="muted small mi-narr">{l.narration || l.reference}</span></span>
+                    <span className="num">LKR {lkr(l.amount)}</span></li>); })}</ul>
+                <span className="num">Total LKR {lkr(p.lines.reduce((t, l) => t + Number(l.amount), 0))}</span>
+              </div>
+            ) : (
             <div className="mi-side">
               <span className="muted small">{fmtDate(p.line.date)} · {p.line.account}</span>
               <strong className="mi-narr">{p.line.narration || p.line.reference}</strong>
               <span className="num">LKR {lkr(p.line.amount)}</span>
             </div>
+            )}
             <Icon name="swap" size={26} className="mi-swap" />
             <div className="mi-side">
               <span className="muted small"><span className="pill">{KIND[p.kind]}</span> {p.item.ref}{p.item.n ? ` · ${p.item.n} item${p.item.n === 1 ? '' : 's'}` : ''}</span>
