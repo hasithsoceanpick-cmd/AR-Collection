@@ -216,11 +216,17 @@ function HiddenList({ list }) {
 function Settings({ data, onDone }) {
   const [days, setDays] = useState(String(data.settings.retail_overdue_days));
   const [grace, setGrace] = useState(String(data.settings.grace_days));
+  const [alertDays, setAlertDays] = useState(null);   // days before the due date Sales are reminded (075)
+  useEffect(() => { rpc('cc_ar_due_soon').then((x) => setAlertDays(String(x?.days ?? 3))).catch(() => setAlertDays(null)); }, []);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   async function save(e) {
     e.preventDefault(); setBusy(true); setErr('');
-    try { await rpc('cc_ar_settings_set', { p_retail_days: Number(days), p_grace_days: Number(grace) }); await onDone(); }
+    try {
+      await rpc('cc_ar_settings_set', { p_retail_days: Number(days), p_grace_days: Number(grace) });
+      if (alertDays != null) await rpc('cc_ar_due_alert_set', { p_days: Number(alertDays) });
+      await onDone();
+    }
     catch (x) { setErr(x.message); } finally { setBusy(false); }
   }
   return (
@@ -229,6 +235,10 @@ function Settings({ data, onDone }) {
         <span className="row"><input type="number" min="0" max="365" value={days} onChange={(e) => setDays(e.target.value)} aria-label="Days overdue" /> days overdue</span></label>
       <label className="field"><span className="flabel">A promise is broken this many days after its date</span>
         <span className="row"><input type="number" min="0" max="14" value={grace} onChange={(e) => setGrace(e.target.value)} aria-label="Grace days" /> days</span></label>
+      {alertDays != null && (
+        <label className="field"><span className="flabel">Remind Sales before an invoice falls due</span>
+          <span className="row"><input type="number" min="0" max="30" value={alertDays} onChange={(e) => setAlertDays(e.target.value)} aria-label="Days before the due date" /> days before, and on the day (0 = off)</span></label>
+      )}
       <button className="btn small primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
       {err && <p className="error small">{err}</p>}
     </form>

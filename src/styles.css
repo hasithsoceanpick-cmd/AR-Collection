@@ -1953,3 +1953,61 @@ th[aria-sort="ascending"] .fu-sort-mark, th[aria-sort="descending"] .fu-sort-mar
 
 /* 074: Finance Admin picks the account a slip's cheques went into */
 .field.dl-acc { max-width: 22rem; margin: 0.25rem 0 0.5rem; }
+
+/* 075: Receipts → Open, split by status */
+.status-chips { margin-top: -0.4rem; }
+.status-chips .chip { display: inline-flex; align-items: center; gap: 0.35rem; font-weight: 600; }
+.status-chips .chip .count { font-weight: 700; }
+.status-chips .chip .chip-amt { font-weight: 400; font-size: 0.8125rem; opacity: 0.8; font-variant-numeric: tabular-nums; }
+
+/* 075: Sales sends a driver from New collection */
+.send-driver { border: 1px solid var(--rule); border-radius: 10px; padding: 0.75rem 1rem 0.25rem; margin: 0.5rem 0 0; }
+.send-driver legend { font-weight: 700; padding: 0 0.35rem; }
+.send-driver .hint { margin-top: 0; }
+
+/* 075: dashboard — tools, driver collections, money on its way breakdown */
+.db-head-tools { gap: 0.75rem; align-items: center; flex-wrap: wrap; }
+.db-drv { max-width: none; margin-top: 1.25rem; border-top: 4px solid var(--navy); }
+.db-link { color: inherit; text-decoration: none; display: inline-block; }
+.db-link:hover { text-decoration: underline; }
+.db-drv-split { display: flex; gap: 1.25rem; flex-wrap: wrap; }
+.db-drv-fig { display: flex; flex-direction: column; align-items: flex-end; text-decoration: none; color: inherit; }
+.db-drv-fig strong { font-size: 1.5rem; line-height: 1.1; }
+.db-drv-fig span { font-size: 0.8125rem; color: var(--muted); }
+.db-drv-fig.collect strong { color: var(--navy); }
+.db-drv-fig.deposit strong { color: var(--teal, #0f766e); }
+.db-drv-fig:hover span { text-decoration: underline; }
+.db-drv-table, .db-onway-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; margin: 0.5rem 0; }
+.db-drv-table th, .db-drv-table td, .db-onway-table th, .db-onway-table td { padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+.db-drv-table thead th, .db-onway-table thead th { font-size: 0.75rem; color: var(--muted); font-weight: 600; }
+.db-drv-table .num, .db-onway-table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.db-drv-table tfoot th, .db-drv-table tfoot td, .db-onway-table tfoot th, .db-onway-table tfoot td { border-bottom: 0; border-top: 2px solid var(--rule); }
+.db-drv-table td a { color: inherit; }
+.db-drv-items td { background: var(--band, #f3f5f9); }
+.db-drv-items ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
+.db-drv-items li { display: flex; gap: 0.5rem; align-items: baseline; }
+.db-drv-items li .num { margin-left: auto; }
+.db-onway-tile { max-width: none; margin-top: 1.25rem; border-top: 4px solid #3b82f6; }
+.db-onway h3 { font-size: 1rem; margin: 0 0 0.5rem; }
+.db-onway h4 { font-size: 0.9375rem; margin: 0.75rem 0 0.1rem; }
+.db-onway-group .muted.small { margin: 0 0 0.25rem; }
+.table-wrap { overflow-x: auto; }
+
+/* 075: foreign-currency invoices paid in LKR */
+.cust-currency { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 1rem 0; }
+.cust-currency .row { display: flex; flex-direction: row; gap: 0.5rem; align-items: center; }
+.cust-currency select { width: auto; min-width: 7rem; }
+.fx-box.fx-missing { border-left: 4px solid var(--amber, #b45309); }
+.fx-table { width: 100%; max-width: 34rem; border-collapse: collapse; font-size: 0.875rem; margin: 0.5rem 0; }
+.fx-table th, .fx-table td { padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--rule); text-align: left; }
+.fx-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.fx-table tfoot th, .fx-table tfoot td { border-bottom: 0; border-top: 2px solid var(--rule); font-weight: 700; }
+.fx-table input.fx-in { width: 9rem; max-width: 100%; text-align: right; }
+
+/* 075: invoices falling due soon (Sales) */
+.due-soon summary { cursor: pointer; }
+.due-soon .due-today { color: var(--red, #b91c1c); font-weight: 700; }
+.due-day h3 { font-size: 0.9375rem; margin: 0.75rem 0 0.25rem; }
+.due-day ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
+.due-day li { display: flex; gap: 0.5rem; align-items: baseline; flex-wrap: wrap; }
+.due-day li .num { margin-left: auto; font-variant-numeric: tabular-nums; }

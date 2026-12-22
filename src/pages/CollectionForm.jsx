@@ -34,6 +34,14 @@ export default function CollectionForm() {
   const [amountTouched, setAmountTouched] = useState(editing);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // New collection: Sales can send a driver straight away (otherwise finance assigns one)
+  const [drivers, setDrivers] = useState([]);
+  const [send, setSend] = useState({ driver: '', date: new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10), instructions: '' });
+  useEffect(() => {
+    if (editing) return;
+    db.from('profiles').select('id, full_name, email, role').or('role.eq.driver,extra_roles.cs.{driver}').eq('active', true)
+      .order('full_name').then(({ data }) => setDrivers(data ?? []));
+  }, [editing]);
 
   useEffect(() => {
     fetchAll(() => db.from('customers')
@@ -139,6 +147,11 @@ export default function CollectionForm() {
       } else {
         const newId = await rpc('cc_create', { p: payload });
         if (fromPromise?.promise) await rpc('cc_ar_promise_link', { p_id: fromPromise.promise, p_collection_id: newId }).catch(() => {});
+        if (send.driver) {
+          // the receipt is saved either way; if the driver can't be set, it stays with finance and the page says so
+          try { await rpc('cc_assign', { p_id: newId, p_driver: send.driver, p_date: send.date, p_instructions: send.instructions }); }
+          catch (err) { nav(`/c/${newId}`, { state: { notice: `Saved, but the driver couldn't be set: ${err.message}. Finance will assign one.` } }); return; }
+        }
         nav(`/c/${newId}`);
       }
     } catch (err) { setError(err.message); setBusy(false); }
@@ -152,7 +165,7 @@ export default function CollectionForm() {
   return (
     <section className="narrow">
       <div className="page-head"><h1>{editing ? `Edit ${ref(id)}` : replaces ? `Replacement for ${ref(replaces)}` : 'New collection'}</h1></div>
-      {!editing && !replaces && <p className="lede">{fromPromise ? 'From a promise to pay: the customer and the promised invoices are filled in. Check them and add where to collect.' : 'The customer has a cheque ready. Record it here and finance will send a driver.'}</p>}
+      {!editing && !replaces && <p className="lede">{fromPromise ? 'From a promise to pay: the customer and the promised invoices are filled in. Check them and add where to collect.' : 'The customer has a cheque ready. Record it here, and send a driver yourself or leave it for finance to assign one.'}</p>}
 
       {customers.length === 0 && (
         <div className="notice">
@@ -217,12 +230,34 @@ export default function CollectionForm() {
             <label className="field"><span className="flabel">Notes for finance</span>
               <textarea rows="3" value={f.notes} onChange={set('notes')} />
             </label>
+
+            {!editing && (
+              <fieldset className="send-driver">
+                <legend>Send a driver <span className="muted small">(optional)</span></legend>
+                <p className="hint">Pick the driver and it goes straight to them to collect. Leave it empty and finance assigns a driver.</p>
+                <div className="grid2">
+                  <label className="field"><span className="flabel">Driver</span>
+                    <select value={send.driver} onChange={(e) => setSend((x) => ({ ...x, driver: e.target.value }))}>
+                      <option value="">Finance to assign</option>
+                      {drivers.map((d) => <option key={d.id} value={d.id}>{d.full_name || d.email}{d.role !== 'driver' ? ' (also drives)' : ''}</option>)}
+                    </select>
+                  </label>
+                  <label className="field"><span className="flabel">Collection date</span>
+                    <input type="date" required={Boolean(send.driver)} disabled={!send.driver} value={send.date} onChange={(e) => setSend((x) => ({ ...x, date: e.target.value }))} />
+                  </label>
+                </div>
+                <label className="field"><span className="flabel">Collection instructions for the driver</span>
+                  <textarea rows="2" disabled={!send.driver} value={send.instructions} onChange={(e) => setSend((x) => ({ ...x, instructions: e.target.value }))}
+                    placeholder="E.g. collect from the accounts office after 2 pm, ask for Mr. Perera; two cheques" />
+                </label>
+              </fieldset>
+            )}
           </>
         )}
 
         {error && <p className="error">{error}</p>}
         <div className="row">
-          <button className="btn primary" disabled={busy || !f.customer}>{editing ? 'Save changes' : 'Send to finance'}</button>
+          <button className="btn primary" disabled={busy || !f.customer}>{editing ? 'Save changes' : send.driver ? 'Send to the driver' : 'Send to finance'}</button>
           <Link className="btn ghost" to={editing ? `/c/${id}` : '/'}>Cancel</Link>
         </div>
       </form>

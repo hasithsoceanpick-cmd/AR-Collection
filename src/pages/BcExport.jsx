@@ -2,9 +2,9 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { db, rpc } from '../lib/supabase';
 import { lkr, fmtDate, fmtDateTime } from '../lib/format';
-import { downloadJournal, journalText } from '../lib/bcjournal';
+import { downloadJournal, journalText, hasCurrency } from '../lib/bcjournal';
 import { useAuth } from '../lib/auth';
-import { Renumber } from '../components/DocNumbers';
+import { Renumber, MatchBc } from '../components/DocNumbers';
 import ChequeLines from '../components/ChequeLines';
 
 const numOf = (no) => Number(String(no ?? '').replace(/\D/g, ''));
@@ -334,6 +334,8 @@ export default function BcExport() {
           <h2>Exported {result.docs.length} document{result.docs.length === 1 ? '' : 's'}</h2>
           {result.docs.length > 0 && <p>{result.docs[0].doc_no}{result.docs.length > 1 ? ` to ${result.docs[result.docs.length - 1].doc_no}` : ''}: the Excel file has downloaded.
             Paste it into the BC Cash Receipt Journal, or copy the lines here and paste into the journal page (same column order).</p>}
+          {hasCurrency(result.docs) && <p className="warn-text">Some lines are in another currency (invoices paid in LKR): the file has a <strong>Currency Code</strong> column just before Amount.
+            Amount and Credit Amount are in that currency; Amount (LCY) is the LKR received. In Business Central, show the Currency Code column on the Cash Receipt Journal page (Personalize) before pasting.</p>}
           {linedCount > 0 && <p className="hint">Lined up with Business Central&apos;s next number {lined.bc_next}: {[
             lined.renumber?.length && `${lined.renumber.length} exported before went again under new numbers`,
             lined.relabel?.length && `${lined.relabel.length} counted as posted ${lined.relabel.length === 1 ? 'was' : 'were'} relabelled (${lined.relabel.map((x) => `${x.doc_no} → ${x.new}`).join(', ')})`,
@@ -440,6 +442,8 @@ export default function BcExport() {
       )}
       <ClosedList list={closed} canEdit={canClose} onChanged={async () => { await load(); reloadToday?.(); }} />
       {mapDeposit && <ChequeMap depositId={mapDeposit} admin={isAdmin && role === 'finance'} onDone={() => { setMapDeposit(null); load(); }} />}
+      {/* moved here from the removed Close the month page */}
+      <MatchBc onDone={() => { load(); reloadToday?.(); }} />
     </section>
   );
 }

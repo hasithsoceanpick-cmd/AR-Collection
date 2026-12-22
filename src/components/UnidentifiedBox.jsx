@@ -122,7 +122,7 @@ export default function UnidentifiedBox({ q, today }) {
             </div>
             <div className="btn-row t-dialog-act">
               <button type="button" className="btn primary" onClick={download} disabled={busy || !lines.length}>{busy ? 'Preparing…' : 'Download transactions (Excel)'}</button>
-              <Link className="btn" to="/money-in" onClick={() => ref.current?.close()}>Open Money in</Link>
+              <Link className="btn" to="/reports" onClick={() => ref.current?.close()}>Open Reports</Link>
             </div>
           </>
         )}

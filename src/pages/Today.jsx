@@ -41,11 +41,6 @@ export default function Today() {
   const when = new Date(`${day}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const ready = Number(q.ready?.count ?? 0);
   const banks = f.banks ?? [];
-  const moneyLeft = Number(t.sections?.money_in ?? 0);
-  const checkLeft = Number(q.not_posted?.count ?? 0) + Number(q.differs?.count ?? 0) + Number(q.reversals?.count ?? 0);
-  const me = new Date(`${t.close?.can_close_from}T00:00:00`); me.setDate(me.getDate() - 1);
-  const monthEnd = `${me.getFullYear()}-${String(me.getMonth() + 1).padStart(2, '0')}-${String(me.getDate()).padStart(2, '0')}`;
-  const statementsDone = banks.length > 0 && banks.every((b) => b.upto >= monthEnd);
   const files = [
     ...banks.map((b) => ({ key: `b${b.id}`, name: b.name, upto: `Statement to ${fmtDate(b.upto)}`, ...freshness(b.upto, day, 2), to: '/bank' })),
     { key: 'm', name: 'HNB merchant', upto: f.merchant?.upto ? `Card batches to ${fmtDate(f.merchant.upto)}` : 'No statement yet', ...freshness(f.merchant?.upto, day, 3), to: '/merchant/new' },
@@ -54,7 +49,6 @@ export default function Today() {
     { key: 'bcu', name: 'BC customer ledger', upto: f.bc_customer ? `Uploaded ${fmtDateTime(f.bc_customer)}` : 'Never uploaded', ...freshness(f.bc_customer, day, 1), to: '/bc-check' },
     { key: 'oi', name: 'Open invoices', upto: f.open_invoices ? `Uploaded ${fmtDateTime(f.open_invoices)}` : 'Never uploaded', ...freshness(f.open_invoices, day, 1), to: '/customers' },
   ];
-  const last = t.close?.last;
 
   return (
     <section className="today">
@@ -92,10 +86,10 @@ export default function Today() {
         </div>
         <div className="t-card">
           <div className="t-step-head"><span className="t-step">Step 2</span><h2>Money in</h2><span className="muted small">Every bank credit matched to what it pays</span></div>
-          <Row today={day} q={q.unidentified} label="Bank credits not identified" to="/money-in" />
-          <Row today={day} q={q.deposits} label="Deposit slips not matched to the bank" to="/money-in" />
-          <Row today={day} q={q.batches} label="Card batches without their Amana credit" to="/money-in" />
-          <Row today={day} q={q.payouts} label="PayHere payouts without their Sampath credit" to="/money-in" />
+          <Row today={day} q={q.unidentified} label="Bank credits not identified" to="/reports" />
+          <Row today={day} q={q.deposits} label="Deposit slips not matched to the bank" to="/deposits" />
+          <Row today={day} q={q.batches} label="Card batches without their Amana credit" to="/merchant" />
+          <Row today={day} q={q.payouts} label="PayHere payouts without their Sampath credit" to="/payhere" />
           <Row today={day} q={q.cash_in_hand} label="Cash in hand to bank" to="/cash" note={Number(q.cash_in_hand?.count) ? `${q.cash_in_hand.count} cash receipt${q.cash_in_hand.count === 1 ? '' : 's'} not banked yet` : undefined} />
         </div>
         <div className="t-card">
@@ -121,19 +115,6 @@ export default function Today() {
         </div>
       </div>
 
-      <div className="t-card">
-        <div className="t-card-head"><h2>{t.close?.month} close</h2>
-          {last && <span className="ok-text small">{last.month} closed {fmtDate(last.done_at)}{last.done_by ? ` by ${last.done_by}` : ''}</span>}</div>
-        <ol className="t-close">
-          <li className={statementsDone ? 'done' : ''}><strong>Statements to {fmtDate(monthEnd)}</strong>
-            <span className="muted small">{banks.length ? banks.map((b) => `${b.name} to ${fmtDate(b.upto)}`).join(', ') : 'No statements yet'}</span></li>
-          <li className={moneyLeft === 0 ? 'done' : ''}><strong>Everything matched</strong><span className="muted small">{moneyLeft ? `${moneyLeft} still to match` : 'Nothing to match'}</span></li>
-          <li className={ready === 0 ? 'done' : ''}><strong>Exported to BC</strong><span className="muted small">{ready ? `${ready} ready to export` : 'Nothing to export'}</span></li>
-          <li className={checkLeft === 0 ? 'done' : ''}><strong>BC check clean</strong><span className="muted small">{checkLeft ? `${checkLeft} to look at` : 'Nothing to look at'}</span></li>
-          <li><strong>Bank recs in BC</strong><span className="muted small"><Link to="/bank-rec">Bank rec</Link> helps; tick it off in BC</span></li>
-          <li><strong>Close {t.close?.month}</strong><span className="muted small"><Link to="/bc-close">Close the month</Link> from {fmtDate(t.close?.can_close_from)}</span></li>
-        </ol>
-      </div>
     </section>
   );
 }

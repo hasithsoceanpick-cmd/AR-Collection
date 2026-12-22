@@ -16,19 +16,16 @@ export function financeSections(isAdmin = false) {
         { to: '/transfer', label: 'Record a transfer' },
         { to: '/card', label: 'Record a card payment' },
       ] },
-    { key: 'money', label: 'Money in', short: 'Money in', to: '/money-in', icon: 'bank', count: ['money_in'],
+    { key: 'money', label: 'Money in', short: 'Money in', to: '/bank', icon: 'bank',
       tabs: [
-        { to: '/money-in', label: 'Match', count: ['unidentified', 'deposits', 'batches', 'payouts'] },
         { to: '/bank', label: 'Statements' },
         { to: '/merchant', label: 'Card batches (HNB)', also: ['/merchant/'] },
         { to: '/payhere', label: 'PayHere' },
-        { to: '/bank-rec', label: 'Bank rec' },
       ] },
     { key: 'bc', label: 'Business Central', short: 'BC', to: '/bc-export', icon: 'bc', count: ['bc'],
       tabs: [
         { to: '/bc-export', label: '1 Export', count: ['ready'] },
         { to: '/bc-check', label: '2 Check', also: ['/not-in-bc'], count: ['not_posted', 'differs', 'reversals'] },
-        { to: '/bc-close', label: '3 Close the month' },
       ] },
     { key: 'customers', label: 'Customers', short: 'Customers', to: '/customer-list', icon: 'people',
       tabs: [

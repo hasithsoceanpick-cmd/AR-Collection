@@ -28,7 +28,6 @@ export function navLinks(role, isAdmin = false) {
     { to: '/merchant', label: 'Merchant statements' },
     { to: '/payhere', label: 'PayHere' },
     { to: '/not-in-bc', label: 'Not in BC yet' },
-    { to: '/bank-rec', label: 'Bank rec' },
     { to: '/bc-check', label: 'BC check' },
     { to: '/chat', label: 'Team chat', chat: true },
     { to: '/account', label: 'Account' },
@@ -45,7 +44,7 @@ export function navLinks(role, isAdmin = false) {
     ...(s ? [{ to: '/customer-list', label: 'Customers', section: 'customers' }, { to: '/followup', label: 'AR follow-up', section: 'followup', count: ['ar_due', 'notes_due'] }] : []),
     ...(f ? [{ to: '/customer-list', label: 'Customers' }, { to: '/aging', label: 'Customer aging' }] : []),
     ...(f ? [{ to: '/overview', label: 'Overview' }, { to: '/bank', label: 'Bank' }, { to: '/bc-export', label: 'Export to BC' },
-      { to: '/bc-check', label: 'BC check' }, { to: '/bank-rec', label: 'Bank rec' }] : []),
+      { to: '/bc-check', label: 'BC check' }] : []),
     ...(f ? [{ to: '/customers', label: 'Customer data' }] : []),
     ...(f ? [{ to: '/photos', label: 'Photo storage' }, { to: '/users', label: 'People' }] : []),
     ...(f && isAdmin ? [{ to: '/backup', label: 'Data backup' }] : []),
@@ -141,6 +140,7 @@ export default function Layout() {
   const loadToday = useCallback(async () => {
     if (!counted) return;
     last.current = Date.now();
+    rpc('cc_ar_due_tick').catch(() => null);   // notifications for invoices falling due (075); sent at most every 15 minutes
     try {
       if (!fin) {
         const ar = await rpc('cc_ar_tick').catch(() => null);

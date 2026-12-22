@@ -12,19 +12,30 @@ export const JOURNAL_COLUMNS = [
 const mmddyyyy = (iso) => { const [y, m, d] = String(iso).slice(0, 10).split('-'); return `${m}/${d}/${y}`; };
 const r2 = (n) => Math.round(Number(n) * 100) / 100;
 
+// Lines in another currency (invoices in USD etc. paid in LKR) carry currency_code and fcy_amount: the file then gets a
+// Currency Code column just before Amount, Amount is in that currency and Amount (LCY) is the LKR received.
+export const hasCurrency = (docs) => (docs ?? []).some((d) => (d.lines ?? []).some((l) => l.currency_code && l.currency_code !== 'LKR'));
+export const journalColumns = (docs) => (hasCurrency(docs)
+  ? [...JOURNAL_COLUMNS.slice(0, 9), 'Currency Code', ...JOURNAL_COLUMNS.slice(9)] : JOURNAL_COLUMNS);
+
 // One row per journal line. Amount is negative (credit to the customer);
-// Debit Amount is left blank, Credit Amount is the positive value.
+// Debit Amount is left blank, Credit Amount is the positive value (both in the line's currency).
 export function journalRows(docs) {
+  const withCur = hasCurrency(docs);
   const out = [];
   for (const d of docs) {
     for (const l of d.lines ?? []) {
-      const amt = r2(l.amount);
-      out.push([
+      const lcy = r2(l.amount);
+      const foreign = l.currency_code && l.currency_code !== 'LKR' && l.fcy_amount != null;
+      const amt = foreign ? r2(l.fcy_amount) : lcy;
+      const row = [
         '', mmddyyyy(d.posting_date), 'Payment', d.doc_no, l.ext_doc_no ?? '', l.account_type, l.account_no, l.account_name ?? '',
-        l.description, amt, amt, amt > 0 ? amt : '', amt < 0 ? -amt : '', d.bal_type ?? 'Bank Account', d.bc_code ?? '', d.bc_name ?? '',
+        l.description, amt, lcy, amt > 0 ? amt : '', amt < 0 ? -amt : '', d.bal_type ?? 'Bank Account', d.bc_code ?? '', d.bc_name ?? '',
         l.applied ? 'Yes' : 'No', l.applied ? 'Invoice' : '', l.applies_doc_no ?? '', 'No', l.comment ?? '',
         '', '', '', '', '', '', '', '', '', '', '',
-      ]);
+      ];
+      if (withCur) row.splice(9, 0, foreign ? l.currency_code : '');
+      out.push(row);
     }
   }
   return out;
@@ -33,15 +44,18 @@ export function journalRows(docs) {
 export async function downloadJournal(docs, fileName) {
   const XLSX = await import('xlsx');
   const rows = journalRows(docs);
-  const ws = XLSX.utils.aoa_to_sheet([JOURNAL_COLUMNS, ...rows]);
+  const cols = journalColumns(docs);
+  const shift = cols.length - JOURNAL_COLUMNS.length;   // 1 when there's a Currency Code column
+  const ws = XLSX.utils.aoa_to_sheet([cols, ...rows]);
   // Text stays text (cheque numbers keep their leading zeros; dates stay mm/dd/yyyy).
   for (let r = 1; r <= rows.length; r++) {
-    for (const c of [1, 3, 4, 6, 18]) {
+    for (const c of [1, 3, 4, 6, 18 + shift]) {
       const ref = XLSX.utils.encode_cell({ r, c });
       if (ws[ref]) { ws[ref].t = 's'; ws[ref].v = String(ws[ref].v); }
     }
   }
-  ws['!cols'] = JOURNAL_COLUMNS.map((h, i) => ({ wch: [1, 3, 4, 6, 9, 10, 11, 12].includes(i) ? 14 : i === 7 || i === 8 || i === 15 || i === 20 ? 32 : 12 }));
+  ws['!cols'] = cols.map((h) => ({ wch: ['Posting Date', 'Document No.', 'External Document No.', 'Account No.', 'Amount', 'Amount (LCY)', 'Debit Amount', 'Credit Amount'].includes(h) ? 14
+    : ['Account Name', 'Description', 'Bal. Account Name', 'Comment'].includes(h) ? 32 : 12 }));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Cash Receipt Journals');
   XLSX.writeFile(wb, fileName);

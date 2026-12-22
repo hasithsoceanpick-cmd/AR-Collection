@@ -23,7 +23,6 @@ import More from './pages/More';
 import Overview from './pages/Overview';
 import BcExport from './pages/BcExport';
 import BcCheck from './pages/BcCheck';
-import BankRec from './pages/BankRec';
 import AdminOverview from './pages/AdminOverview';
 import Dashboard from './pages/Dashboard';
 import { CashList, CashForm, CashDetail, CashReceipt } from './pages/Cash';
@@ -35,8 +34,6 @@ import CustomerList from './pages/CustomerList';
 import CustomerPage from './pages/CustomerPage';
 import PayHerePage from './pages/PayHere';
 import Today from './pages/Today';
-import MoneyIn from './pages/MoneyIn';
-import BcClose from './pages/BcClose';
 import Settings from './pages/Settings';
 import FollowUp from './pages/FollowUp';
 import FollowUpPromises from './pages/FollowUpPromises';
@@ -67,8 +64,9 @@ function Gate() {
         {(role === 'finance' || role === 'executive') && <Route path="overview" element={<Overview />} />}
         {role === 'finance' && <Route path="bc-export" element={<BcExport />} />}
         {role === 'finance' && <Route path="bc" element={<Navigate to="/bc-export" replace />} />}
-        {role === 'finance' && <Route path="bc-close" element={<BcClose />} />}
-        {role === 'finance' && <Route path="money-in" element={<MoneyIn />} />}
+        {/* removed 075: Close the month (Match BC numbers now on Export), Money in → Match, Bank rec */}
+        {role === 'finance' && <Route path="bc-close" element={<Navigate to={{ pathname: '/bc-export', hash: '#match-bc' }} replace />} />}
+        {role === 'finance' && <Route path="money-in" element={<Navigate to="/bank" replace />} />}
         {role === 'finance' && <Route path="settings" element={<Settings />} />}
         {['finance', 'sales', 'executive'].includes(role) && <Route path="followup" element={<FollowUp key="main" />} />}
         {['finance', 'sales', 'executive'].includes(role) && <Route path="followup/review" element={<FollowUpReview />} />}
@@ -77,7 +75,7 @@ function Gate() {
         {role === 'finance' && <Route path="followup/staff" element={<FollowUp staff key="staff" />} />}
         {role === 'finance' && <Route path="followup/owners" element={<FollowUpOwners />} />}
         {(role === 'finance' || role === 'executive') && <Route path="bc-check" element={<BcCheck />} />}
-        {(role === 'finance' || role === 'executive') && <Route path="bank-rec" element={<BankRec />} />}
+        {(role === 'finance' || role === 'executive') && <Route path="bank-rec" element={<Navigate to="/reports" replace />} />}
         {['sales', 'finance', 'executive'].includes(role) && <Route path="cash" element={<CashList />} />}
         {role === 'sales' && <Route path="cash/new" element={<CashForm />} />}
         {role === 'sales' && <Route path="cash/:id/edit" element={<CashForm />} />}

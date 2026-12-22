@@ -11,6 +11,7 @@ import CreditTerms from '../components/CreditTerms';
 import CustomerPin from '../components/CustomerPin';
 import { useAuth } from '../lib/auth';
 import { DropControl, DroppedNotice } from '../components/DropCustomer';
+import { CustomerCurrency } from '../components/Currency';
 
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 function period(key, to) {
@@ -183,6 +184,7 @@ export default function CustomerPage() {
         )}
       </div>
 
+      <CustomerCurrency customerNo={c.customer_no || no} />
       <DropControl customerNo={c.customer_no || no} name={c.name} />
     </section>
   );

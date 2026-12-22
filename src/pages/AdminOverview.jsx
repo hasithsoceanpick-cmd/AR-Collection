@@ -14,7 +14,7 @@ const STAGE = {
   differs: { label: 'In BC with differences', to: '/bc-check', link: 'BC check' },
   card_batch: { label: 'Card batch: add the merchant statement', to: '/merchant', link: 'Merchant statements' },
   payhere: { label: 'PayHere payout: upload the PayHere export', to: '/payhere', link: 'PayHere' },
-  tagged: { label: 'Post it in BC', to: '/bank-rec', link: 'Bank rec' },
+  tagged: { label: 'Post it in BC', to: '/bank', link: 'Statements' },
 };
 const STAGE_SHORT = { to_export: ['not exported'], exported: ['exported'], differs: ['differs in BC', 'differ in BC'], card_batch: ['card batch', 'card batches'], payhere: ['PayHere payout', 'PayHere payouts'], tagged: ['tagged'] };
 const stageText = (k, c) => `${c} ${STAGE_SHORT[k][c === 1 ? 0 : STAGE_SHORT[k].length - 1]}`;
@@ -76,7 +76,7 @@ function BankCard({ a, view, pick }) {
         {!hasBc && <p className="hint">Upload BC's Bank Account Ledger Entries on <Link to="/bc-check">BC check</Link> to get the book balance.</p>}
         {diff != null && (diff === 0
           ? <p className="ok-text small">✓ Ties to BC</p>
-          : <p className="warn-text small">Doesn't tie by LKR {lkr(Math.abs(diff))}: BC is {diff < 0 ? 'lower' : 'higher'} than the items explain. Check it on <Link to="/bank-rec">Bank rec</Link>.</p>)}
+          : <p className="warn-text small">Doesn't tie by LKR {lkr(Math.abs(diff))}: BC is {diff < 0 ? 'lower' : 'higher'} than the items explain. Check it in BC.</p>)}
       </div>
     </article>
   );
@@ -217,7 +217,7 @@ function Detail({ account, view, asAt, onClose }) {
       {!d && !error && <p className="muted">Loading…</p>}
       {d && view === 'debit' && (
         <div className="detail-group">
-          <p className="hint">Money out of the bank that isn't in BC's bank ledger yet. Post them in BC; once BC's ledger is uploaded again they clear by themselves (same amount and date), or match them on <Link to="/bank-rec">Bank rec</Link>.</p>
+          <p className="hint">Money out of the bank that isn't in BC's bank ledger yet. Post them in BC; once BC's ledger is uploaded again they clear by themselves (same amount and date).</p>
           <Lines rows={debits} kind="debit" />
         </div>
       )}
@@ -225,7 +225,7 @@ function Detail({ account, view, asAt, onClose }) {
       {d && (view === 'credit' || view === 'finance') && finance.length > 0 && <FinanceGroup rows={finance} heading={view === 'credit'} />}
       {d && view === 'bc' && (
         <div className="detail-group">
-          <p className="hint">In BC's bank ledger but not on the bank statement up to {fmtDate(asAt)}. Usually a date or amount that differs from the bank's; check the entry in BC, or match it on <Link to="/bank-rec">Bank rec</Link>.</p>
+          <p className="hint">In BC's bank ledger but not on the bank statement up to {fmtDate(asAt)}. Usually a date or amount that differs from the bank's; check the entry in BC.</p>
           <div className="table-wrap flat">
             <table className="table uncleared-table bc-table">
               <thead><tr><th>Posting date</th><th>Document</th><th>Description</th><th className="num">LKR</th></tr></thead>

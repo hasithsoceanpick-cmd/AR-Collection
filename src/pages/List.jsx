@@ -7,6 +7,7 @@ import { isOpen, waitingOnMe, nextStepText, STATUS, shownStatus } from '../lib/w
 import { lkr, ref, fmtDate, personName, daysAgo } from '../lib/format';
 import StatusStamp from '../components/StatusStamp';
 import DriverNotes from '../components/DriverNotes';
+import DueSoon from '../components/DueSoon';
 import { BACKUP_DUE_DAYS } from './Backup';
 
 export default function List() {
@@ -21,6 +22,8 @@ export default function List() {
   // a filter from a link (Today): ?status=a,b&kind=cheque&title=…
   const fStatus = (params.get('status') ?? '').split(',').filter(Boolean);
   const fKind = params.get('kind');
+  const fDriver = params.get('driver');   // from the dashboard: one driver's cheques
+  const [ost, setOst] = useSticky('ost', 'all');   // Open tab: one status, or all
   const fTitle = params.get('title') || fStatus.map((x) => STATUS[x]?.label ?? x).join(', ');
   const [matches, setMatches] = useState({});   // Sales: parked payment id → bank lines that could be it
   const [lastBackup, setLastBackup] = useState(undefined);   // Finance Admin: when the last data backup was taken
@@ -72,11 +75,23 @@ export default function List() {
   const current = tabs.find((t) => t.key === active) ?? tabs[0];
 
   const term = q.trim().toLowerCase();
-  const filtered = fStatus.length ? groups.all.filter((c) => fStatus.includes(c.status) && (!fKind || c.kind === fKind)) : null;
+  const filtered = fStatus.length || fDriver
+    ? groups.all.filter((c) => (!fStatus.length || fStatus.includes(c.status)) && (!fKind || c.kind === fKind) && (!fDriver || c.driver_id === fDriver)
+        && (fStatus.length || isOpen(c)))
+    : null;
+  const byKind = (c) => kind === 'all' || c.kind === kind;
+  // Open tab: split by status, in the order a receipt moves through them
+  const openSplit = !term && !filtered && active === 'open';
+  const ORDER = Object.keys(STATUS);
+  const statusGroups = openSplit ? ORDER.map((k) => {
+    const list = groups.open.filter(byKind).filter((c) => shownStatus(c) === k);
+    return { key: k, label: STATUS[k].label, n: list.length, amount: list.reduce((a, c) => a + Number(c.collected_amount ?? c.expected_amount ?? 0), 0) };
+  }).filter((g) => g.n > 0) : [];
+  const ostOn = openSplit && ost !== 'all' && statusGroups.some((g) => g.key === ost) ? ost : 'all';
   const shown = (term
     ? groups.all.filter((c) =>
         [c.customer_name, c.customer_no, c.invoice_refs, ref(c.id), c.location_text].some((v) => v?.toLowerCase().includes(term)))
-    : filtered ?? current.list).filter((c) => kind === 'all' || c.kind === kind);
+    : filtered ?? current.list).filter(byKind).filter((c) => ostOn === 'all' || shownStatus(c) === ostOn);
   const kinds = [['all', 'All'], ['cheque', 'Cheques'], ['transfer', 'Transfers'], ['card', 'Card payments']];
 
   const rejected = role === 'sales' ? groups.all.filter((c) => c.status === 'rejected' && (c.created_by === uid || isAdmin)) : [];
@@ -115,6 +130,7 @@ export default function List() {
         </div>
       )}
       {(role === 'driver' || role === 'sales') && <DriverNotes />}
+      {role === 'sales' && <DueSoon />}
       <div className="page-head">
         <h1>{role === 'finance' ? 'Receipts' : 'Collections'}</h1>
         {role === 'sales' && (
@@ -147,6 +163,18 @@ export default function List() {
       {role !== 'driver' && (
         <div className="chips" role="group" aria-label="Kind">
           {kinds.map(([k, label]) => <button key={k} type="button" className={kind === k ? 'chip on' : 'chip'} aria-pressed={kind === k} onClick={() => setKind(k)}>{label}</button>)}
+        </div>
+      )}
+
+      {openSplit && statusGroups.length > 0 && (
+        <div className="chips status-chips" role="group" aria-label="Status">
+          <button type="button" className={ostOn === 'all' ? 'chip on' : 'chip'} aria-pressed={ostOn === 'all'} onClick={() => setOst('all')}>
+            All open <span className="count">{statusGroups.reduce((a, g) => a + g.n, 0)}</span></button>
+          {statusGroups.map((g) => (
+            <button key={g.key} type="button" className={ostOn === g.key ? `chip on st-${STATUS[g.key].tone}` : `chip st-${STATUS[g.key].tone}`} aria-pressed={ostOn === g.key}
+              onClick={() => setOst(g.key)} title={`LKR ${lkr(g.amount)}`}>
+              {g.label} <span className="count">{g.n}</span> <span className="chip-amt">{lkr(g.amount)}</span></button>
+          ))}
         </div>
       )}
 

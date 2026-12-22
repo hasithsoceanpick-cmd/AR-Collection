@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { rpc } from '../lib/supabase';
+import { rpc, db, COLLECTION_SELECT } from '../lib/supabase';
+import DashDrivers from '../components/DashDrivers';
+import DashOnWay from '../components/DashOnWay';
 import { lkr, fmtDay } from '../lib/format';
 import { BASIS, BasisSwitch, usePromiseBasis } from '../components/PromiseBasis';
 
@@ -85,7 +87,7 @@ function WeekBar({ w, scale, avg, big = false }) {
 // Overdue on AR follow-up as one bar that adds up to the overdue total: still to chase (red), money on its way (blue),
 // unapplied credits and disputed invoices (amber), and money in the bank nobody has matched to a customer yet
 // (striped purple). Net receivable = overdue less that unidentified money.
-function Receivables({ w, more }) {
+function Receivables({ w, more, showWay, toggleWay }) {
   if (!w) return <div className="dash-tile db-ar"><p className="muted small">Loading the overdue figures…</p></div>;
   const rows = w.rows ?? [];
   const sum = (k) => rows.reduce((a, r) => a + n(r[k]), 0);
@@ -135,6 +137,8 @@ function Receivables({ w, more }) {
         {unid > unidIn + 0.005 && <> {short(unid - unidIn)} of it is more than what's left to chase, so some of it must be for other invoices.</>}
         {' '}<Link to="/followup">Open AR follow-up</Link>
       </p>
+      <button type="button" className="btn small" aria-expanded={showWay} onClick={toggleWay}>
+        {showWay ? 'Hide' : 'Show'} what&apos;s in money on its way ({short(onWay)})</button>
     </div>
   );
 }
@@ -361,6 +365,33 @@ export default function Dashboard() {
   useEffect(() => { rpc('cc_ar_worklist', { p_as_at: null }).then(setAr).catch(() => setAr({ rows: [] })); }, []);
   useEffect(() => { rpc('cc_dashboard_ratio').then((x) => { if (x) setRatio(x); else setRatioFailed(true); }).catch(() => setRatioFailed(true)); }, []);
   useEffect(() => { rpc('cc_dashboard_more').then((m) => { if (m) setMore(m); else setMoreFailed(true); }).catch(() => setMoreFailed(true)); }, []);
+  // cheques still with the drivers
+  const [drivers, setDrivers] = useState(null);
+  const [driversError, setDriversError] = useState('');
+  useEffect(() => {
+    db.from('collections').select(COLLECTION_SELECT).eq('kind', 'cheque').in('status', ['assigned', 'collected', 'received']).order('created_at')
+      .then(({ data, error: e }) => { if (e) setDriversError(e.message); else setDrivers(data ?? []); });
+  }, []);
+  // money on its way, item by item (loaded when asked for)
+  const [onWayItems, setOnWayItems] = useState(null);
+  const [showWay, setShowWay] = useState(false);
+  const [onWayError, setOnWayError] = useState('');
+  const loadOnWay = useCallback(() => {
+    if (onWayItems) return Promise.resolve(onWayItems);
+    return rpc('cc_dashboard_on_way').then((x) => { setOnWayItems(x ?? []); return x ?? []; })
+      .catch((e) => { setOnWayError(e.message.includes('cc_dashboard_on_way') ? 'This shows once the 075 update has been run in the database.' : e.message); return []; });
+  }, [onWayItems]);
+  // the dashboard as an Excel workbook
+  const [xl, setXl] = useState({ busy: false, error: '' });
+  const download = async () => {
+    setXl({ busy: true, error: '' });
+    try {
+      const [items, uploads] = await Promise.all([loadOnWay(), rpc('cc_bc_upload_dates').catch(() => [])]);
+      const { downloadDashboard } = await import('../lib/dashboardExcel');
+      await downloadDashboard({ d, ar, more, ratio, drivers, onWay: items, uploads });
+      setXl({ busy: false, error: '' });
+    } catch (e) { setXl({ busy: false, error: `Couldn't make the Excel file: ${e.message}` }); }
+  };
 
   if (error) return <section><h1>Dashboard</h1><p className="error">{error}</p></section>;
   if (!d) return <section><h1>Dashboard</h1><p className="muted">Loading…</p></section>;
@@ -379,11 +410,15 @@ export default function Dashboard() {
   return (
     <section className="dash wide">
       <div className="page-head"><h1>Dashboard</h1>
-        <label className="db-check small"><input type="checkbox" checked={showUploads} onChange={toggleUploads} /> Show upload dates</label></div>
+        <div className="row db-head-tools">
+          <label className="db-check small"><input type="checkbox" checked={showUploads} onChange={toggleUploads} /> Show upload dates</label>
+          <button type="button" className="btn small" onClick={download} disabled={xl.busy || !ar || !drivers}>{xl.busy ? 'Making the file…' : 'Download to Excel'}</button>
+        </div></div>
+      {xl.error && <p className="error small">{xl.error}</p>}
       {showUploads && <BcUploads />}
 
       <div className="db-grid">
-      <Receivables w={ar} more={more} />
+      <Receivables w={ar} more={more} showWay={showWay} toggleWay={() => { setShowWay((v) => !v); loadOnWay(); }} />
       <div className="dash-tile db-hero">
         <div className="db-hero-head">
           <div>
@@ -405,7 +440,15 @@ export default function Dashboard() {
         <p className="muted small">Average of the last 13 full weeks, {range(d.from, d.to)}; it moves forward every Monday.</p>
       </div>
       </div>
+      {showWay && ar && (
+        <div className="dash-tile db-onway-tile">
+          <DashOnWay items={onWayItems} error={onWayError} customers={new Set((ar.rows ?? []).map((r) => r.customer_no))}
+            tileTotal={(ar.rows ?? []).reduce((a, r) => a + n(r.on_way), 0)} />
+          <button type="button" className="btn small" onClick={() => setShowWay(false)}>Hide</button>
+        </div>
+      )}
 
+      <DashDrivers rows={drivers} error={driversError} short={short} />
       <PromisesOnTime more={more} failed={moreFailed} />
       <OverdueRatio r={ratio} failed={ratioFailed} />
 

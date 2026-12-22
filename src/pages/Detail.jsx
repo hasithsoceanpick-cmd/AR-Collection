@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams, useLocation } from 'react-router-dom';
 import { supabase, COLLECTION_SELECT, db, SCHEMA } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { lkr, ref, fmtDate, fmtDateTime, personName } from '../lib/format';
@@ -18,10 +18,12 @@ import {
   RejectPanel, ResubmitPanel, ChequeReadyPanel, DeleteAskedPanel, REJECTABLE, ParkedMatchPanel, SendBackPanel, canSendBack, ReopenCancelledPanel, canReopenCancelled, RecordAgain,
 } from './actions';
 import { useCardDraft, CardFacts, CardSetOffPanel, CardReviewPanel, CardReopenPanel } from './cardActions';
+import { ReceiptCurrency } from '../components/Currency';
 
 export default function Detail() {
   const { id } = useParams();
   const [params] = useSearchParams();
+  const navNotice = useLocation().state?.notice;
   const { role, session, isAdmin } = useAuth();
   const uid = session.user.id;
   const [c, setC] = useState(undefined);
@@ -119,6 +121,7 @@ export default function Detail() {
       <Progress status={c.status === 'rejected' ? c.rejected_from : c.status} kind={c.kind} />
 
       {c.notes?.startsWith('Practice scenario') && <div className="notice practice-notice">Practice scenario: real customer and real open invoices, made up to show this stage. Try the next step yourself.</div>}
+      {navNotice && <div className="notice warn-notice">{navNotice}</div>}
       {c.status === 'cancelled' && <div className="notice">Cancelled {fmtDate(c.cancelled_at)}: {c.cancel_reason}</div>}
       {c.status === 'cancelled' && role === 'sales' && isCreator && c.cancelled_from === 'rejected' && c.cancelled_by === uid && <RecordAgain c={c} />}
       {c.status === 'cancelled' && role === 'sales' && isCreator && canReopenCancelled(c) && <ReopenCancelledPanel c={c} onDone={load} />}
@@ -148,6 +151,8 @@ export default function Detail() {
       {c.status === 'rejected' && role === 'sales' && isCreator && <ResubmitPanel c={c} cheques={cheques} line={line} onDone={load} />}
       {c.status === 'rejected' && isFinance && c.delete_asked_at && <DeleteAskedPanel c={c} onDone={load} />}
       {c.status === 'parked' && <div className="notice">Parked: only you can see this. Finance sees it once you {isCard ? 'set it off against the merchant statement' : 'link the bank line'} and send it.</div>}
+
+      {c.customer_no && !['cancelled', 'returned'].includes(c.status) && (isFinance || c.fx) && <ReceiptCurrency c={c} onDone={load} />}
 
       {/* The action for whoever is next */}
       {isCheque && (isFinance || (role === 'sales' && c.created_by === uid)) && ['submitted', 'assigned'].includes(c.status)
