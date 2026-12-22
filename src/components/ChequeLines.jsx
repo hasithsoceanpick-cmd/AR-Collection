@@ -86,7 +86,7 @@ export function suggestGroups(cheques, lines, { depositDate = null, prefer = [] 
   return { groups, complete: false };
 }
 
-export default function ChequeLines({ deposit, cheques, lines, prefer = [], matched = false, onDone, onCancel, cancelLabel = 'Cancel', onLinesChange }) {
+export default function ChequeLines({ deposit, accountId = null, cheques, lines, prefer = [], matched = false, onDone, onCancel, cancelLabel = 'Cancel', onLinesChange }) {
   const first = useMemo(() => suggestGroups(cheques, lines, { depositDate: matched ? null : deposit.deposit_date, prefer }), []); // eslint-disable-line react-hooks/exhaustive-deps
   const [groups, setGroups] = useState(first.groups);
   const [nums, setNums] = useState({});
@@ -120,7 +120,10 @@ export default function ChequeLines({ deposit, cheques, lines, prefer = [], matc
     setBusy(true); setError('');
     try {
       const map = state.map((s) => ({ cheque_id: s.qq.id, lines: s.ids.map((id, k) => ({ line_id: id, cheque_no: s.ids.length > 1 ? String(numFor(s.qq, id, k)).trim() : '' })) }));
-      const r = await rpc('cc_deposit_split_match', { p_deposit_id: deposit.id, p_map: map });
+      // lines picked on another account than the slip's: the slip moves to that account as it's matched
+      const r = accountId != null && deposit.account_id != null && accountId !== deposit.account_id
+        ? await rpc('cc_deposit_split_match_on', { p_deposit_id: deposit.id, p_account_id: accountId, p_map: map })
+        : await rpc('cc_deposit_split_match', { p_deposit_id: deposit.id, p_map: map });
       await onDone?.(r);
     } catch (e) { setError(e.message); setBusy(false); }
   }
@@ -133,7 +136,7 @@ export default function ChequeLines({ deposit, cheques, lines, prefer = [], matc
         A cheque with two or more lines is split into the cheques the bank shows (numbers from the bank lines); its invoices are shared across them in order, and Sales is told.</p>
       {first.complete
         ? <p className="ok-text">Suggested from the bank statement: check each cheque's lines, or change them.</p>
-        : <p className="warn-text">The app couldn't find bank lines adding up to every cheque. Pick the lines for the ones left.</p>}
+        : <p className="warn-text">The app couldn't find bank lines adding up to every cheque. Pick the lines for the ones left: when the bank line shows no cheque number, pick the deposited line by its amount and date.</p>}
 
       {state.map(({ qq, ids, total, diff, badNo }) => (
         <div key={qq.id} className={`cl-cheque ${ids.length && diff === 0 && !badNo ? 'done' : ''}`}>
@@ -179,10 +182,10 @@ export default function ChequeLines({ deposit, cheques, lines, prefer = [], matc
           </div>
           {picking === qq.id && (
             <div className="linepicker">
-              <input type="search" placeholder="Filter by amount, narration, reference or cheque number" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Filter bank lines" />
+              <input type="search" placeholder="Filter by amount, date, narration, reference or cheque number" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Filter bank lines" />
               <ul>
                 {lines.filter((l) => (!owner[l.id] || owner[l.id] === qq.id)
-                    && (!term || [l.narration, l.reference, l.cheque_no, String(l.credit)].some((v) => String(v ?? '').toLowerCase().includes(term))))
+                    && (!term || [l.narration, l.reference, l.cheque_no, String(l.credit), fmtDate(l.txn_date)].some((v) => String(v ?? '').toLowerCase().includes(term))))
                   .sort((a, b) => (owner[b.id] === qq.id) - (owner[a.id] === qq.id) || (cents(b.credit) === diff) - (cents(a.credit) === diff) || String(b.txn_date).localeCompare(String(a.txn_date)))
                   .slice(0, 80).map((l) => (
                     <li key={l.id} className={owner[l.id] === qq.id ? 'on' : ''}>

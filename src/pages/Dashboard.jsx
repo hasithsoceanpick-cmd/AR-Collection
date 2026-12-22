@@ -37,28 +37,30 @@ const ago = (x) => {
 const UPLOAD_GROUPS = [
   ['sales', 'Customers page', 'Sales upload these (Finance can too)', '/customers'],
   ['finance', 'Business Central tab', 'Finance upload these', '/bc-check'],
+  ['cards', 'PayHere and merchant statements', 'Finance upload these', null],
 ];
+const UPLOAD_LINK = { ph_payments: '/payhere', ph_payouts: '/payhere', merchant: '/merchant' };
 const UPLOAD_NOTE = { history: 'The same upload as Detailed Customer Ledger Entries on the Business Central tab.', cust_ledger: 'The same upload as Customer ledger history on the Customers page.' };
 function BcUploads() {
   const [rows, setRows] = useState(null);
   const [error, setError] = useState('');
   useEffect(() => { rpc('cc_bc_upload_dates').then((r) => setRows(r ?? [])).catch((e) => setError(e.message)); }, []);
-  if (error) return <div className="dash-tile db-uploads"><h2>BC uploads</h2><p className="error small">{error}</p></div>;
-  if (!rows) return <div className="dash-tile db-uploads"><h2>BC uploads</h2><p className="muted small">Loading…</p></div>;
+  if (error) return <div className="dash-tile db-uploads"><h2>Latest uploads</h2><p className="error small">{error}</p></div>;
+  if (!rows) return <div className="dash-tile db-uploads"><h2>Latest uploads</h2><p className="muted small">Loading…</p></div>;
   return (
     <div className="dash-tile db-uploads">
-      <h2>Latest BC uploads</h2>
-      {UPLOAD_GROUPS.map(([team, page, who, to]) => (
+      <h2>Latest uploads</h2>
+      {UPLOAD_GROUPS.filter(([team]) => rows.some((r) => r.team === team)).map(([team, page, who, to]) => (
         <div key={team}>
-          <h3 className="db-up-team"><Link to={to}>{page}</Link> <span className="db-up-who">· {who}</span></h3>
+          <h3 className="db-up-team">{to ? <Link to={to}>{page}</Link> : page} <span className="db-up-who">· {who}</span></h3>
           <table className="db-up-table">
             <thead><tr><th scope="col">File</th><th scope="col">Last uploaded</th><th scope="col">By</th><th scope="col">From</th></tr></thead>
             <tbody>{rows.filter((r) => r.team === team).map((r) => (
               <tr key={r.kind}>
-                <td>{r.label}{UPLOAD_NOTE[r.kind] && <span className="muted small db-up-note">{UPLOAD_NOTE[r.kind]}</span>}</td>
+                <td>{UPLOAD_LINK[r.kind] ? <Link to={UPLOAD_LINK[r.kind]}>{r.label}</Link> : r.label}{UPLOAD_NOTE[r.kind] && <span className="muted small db-up-note">{UPLOAD_NOTE[r.kind]}</span>}</td>
                 <td>{r.done_at ? <><strong>{dmyTime(r.done_at)}</strong> <span className="muted small">({ago(r.done_at)})</span></> : <span className="muted">Not uploaded yet</span>}</td>
                 <td>{r.by ?? '—'}</td>
-                <td className="small">{r.file ?? ''}{r.rows ? <span className="muted"> · {Number(r.rows).toLocaleString()} rows</span> : null}</td>
+                <td className="small">{r.file ?? ''}{r.rows ? <span className="muted"> · {Number(r.rows).toLocaleString()} {r.unit ?? 'rows'}</span> : null}</td>
               </tr>
             ))}</tbody>
           </table>
@@ -377,7 +379,7 @@ export default function Dashboard() {
   return (
     <section className="dash wide">
       <div className="page-head"><h1>Dashboard</h1>
-        <label className="db-check small"><input type="checkbox" checked={showUploads} onChange={toggleUploads} /> Show BC upload dates</label></div>
+        <label className="db-check small"><input type="checkbox" checked={showUploads} onChange={toggleUploads} /> Show upload dates</label></div>
       {showUploads && <BcUploads />}
 
       <div className="db-grid">

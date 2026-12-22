@@ -1950,3 +1950,6 @@ th[aria-sort="ascending"] .fu-sort-mark, th[aria-sort="descending"] .fu-sort-mar
 .mi-chq li { display: flex; justify-content: space-between; gap: 0.75rem; font-size: 0.875rem; border-left: 3px solid var(--rule); padding-left: 0.5rem; }
 .mi-chq li .mi-narr { display: block; }
 .mi-chq li > .num { white-space: nowrap; }
+
+/* 074: Finance Admin picks the account a slip's cheques went into */
+.field.dl-acc { max-width: 22rem; margin: 0.25rem 0 0.5rem; }

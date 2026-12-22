@@ -43,6 +43,9 @@ export default function DepositLink({ deposit, onDone }) {
   const [byCheque, setByCheque] = useState(false);
   const [prefer, setPrefer] = useState([]);
   const [shown, setShown] = useState([]);
+  // Finance Admin: the account to pick the lines from (the slip's own, or the one the cheques really went into)
+  const [lineAcc, setLineAcc] = useState(deposit.account_id);
+  const [accounts, setAccounts] = useState([]);
   const auto = useRef(false);
 
   const loadCheques = useCallback(() => db.from('collections').select('id, customer_name, cheques!cheques_collection_id_fkey(id, cheque_no, amount, returned_at)')
@@ -54,14 +57,23 @@ export default function DepositLink({ deposit, onDone }) {
   useEffect(() => { loadCheques(); }, [loadCheques]);
   useEffect(() => {
     if (!admin) return;
-    skipFinanceOnly(db.from('bank_credits').select('*').eq('account_id', deposit.account_id).is('link_kind', null))
+    db.from('bank_accounts').select('id, name').eq('active', true).order('name').then(({ data }) => setAccounts(data ?? []));
+  }, [admin]);
+  useEffect(() => {
+    if (!admin) return;
+    setBankLines(null);
+    skipFinanceOnly(db.from('bank_credits').select('*').eq('account_id', lineAcc).is('link_kind', null))
       .order('txn_date', { ascending: false }).limit(500)
       .then(({ data, error: e }) => { if (e) setError(`Couldn't load the bank lines: ${e.message}`); setBankLines(data ?? []); });
-  }, [admin, deposit.account_id]);
+  }, [admin, lineAcc]);
+  const accName = (id) => accounts.find((a) => a.id === id)?.name ?? 'this account';
+  const moved = lineAcc !== deposit.account_id;
   // when the usual way can't match the slip but the bank lines add up cheque by cheque, open that straight away
   useEffect(() => {
     if (!admin || auto.current || !cheques?.length || !bankLines) return;
     auto.current = true;
+    // nothing to match on the slip's own account: open cheque by cheque, where the account can be changed
+    if (bankLines.length === 0) { setByCheque(true); return; }
     if (!usualWorks(cheques, bankLines, deposit.slip_total) && suggestGroups(cheques, bankLines, { depositDate: deposit.deposit_date }).complete) setByCheque(true);
   }, [admin, cheques, bankLines, deposit.slip_total, deposit.deposit_date]);
 
@@ -103,11 +115,20 @@ export default function DepositLink({ deposit, onDone }) {
   if (admin && byCheque) return (
     <div className="action">
       <h2>Match slip D-{deposit.id} to the bank</h2>
-      {!cheques || !bankLines ? <p className="muted">Loading…</p> : (
-        <ChequeLines key={prefer.join()} deposit={deposit} cheques={cheques} lines={bankLines} prefer={prefer} onLinesChange={setShown}
-          onDone={onDone} cancelLabel="Match the usual way instead" onCancel={() => { setByCheque(false); setPrefer([]); setShown([]); }} />
+      <label className="field dl-acc"><span className="flabel">Bank account the cheques went into</span>
+        <select value={lineAcc} onChange={(e) => { setBankLines(null); setLineAcc(Number(e.target.value)); setShown([]); setPrefer([]); }}>
+          {!accounts.some((a) => a.id === deposit.account_id) && <option value={deposit.account_id}>The slip&apos;s account</option>}
+          {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}{a.id === deposit.account_id ? ' (the slip\'s account)' : ''}</option>)}
+        </select></label>
+      {moved && <p className="hint">Slip D-{deposit.id} is recorded on {accName(deposit.account_id)}. Matching it to lines here moves the slip to {accName(lineAcc)}.</p>}
+      {bankLines && bankLines.length === 0 && (
+        <p className="warn-text">{accName(lineAcc)} has no unmatched money-in lines{moved ? '' : ': its statement may not be uploaded yet, or the cheques went into another account. Choose that account above'}.</p>
       )}
-      <StatementView accountId={deposit.account_id} highlightIds={shown} focusDate={deposit.deposit_date} />
+      {!cheques || !bankLines ? <p className="muted">Loading…</p> : (
+        <ChequeLines key={`${lineAcc}-${prefer.join()}`} deposit={deposit} accountId={lineAcc} cheques={cheques} lines={bankLines} prefer={prefer} onLinesChange={setShown}
+          onDone={onDone} cancelLabel="Match the usual way instead" onCancel={() => { setByCheque(false); setPrefer([]); setShown([]); setLineAcc(deposit.account_id); }} />
+      )}
+      <StatementView key={lineAcc} accountId={lineAcc} highlightIds={shown} focusDate={deposit.deposit_date} />
     </div>
   );
 
