@@ -2047,6 +2047,17 @@ th[aria-sort="ascending"] .fu-sort-mark, th[aria-sort="descending"] .fu-sort-mar
   /* compact: the explanations stay on screen; page 1 = the three tiles + promises, page 2 = the % of sales chart */
   body.print-dash .dash { zoom: 0.86; }
   body.print-dash .dash-tile > p.muted.small, body.print-dash .db-brackets + .db-legend + p { display: none !important; }
-  body.print-dash .db-ratio { break-before: page; page-break-before: always; }
 }
 .db-drv .db-drv-fig { align-items: flex-start; }
+
+/* 075: the dashboard uses the whole screen width; promises and the % of sales chart side by side when there's room */
+.content > section.dash.wide { max-width: 1760px; }
+.db-grid2 { margin-top: 1.25rem; }
+.db-grid2 > .dash-tile { flex: 1 1 34rem; }
+.db-grid + .db-onway-tile, .db-onway-tile { margin-top: 1.25rem; }
+@media print { body.print-dash .rt-svg { width: 100% !important; height: auto !important; } }
+@media print {
+  body.print-dash .db-grid2 { flex-wrap: wrap; }
+  body.print-dash .db-grid2 > .dash-tile { flex: 1 1 100%; }
+  body.print-dash .db-ratio { break-before: page; page-break-before: always; }
+}

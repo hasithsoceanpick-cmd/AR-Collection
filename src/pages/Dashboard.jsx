@@ -290,7 +290,7 @@ function OverdueRatio({ r, failed }) {
 
       <div className="rt-box" ref={setBox} onMouseLeave={() => setActive(null)}>
         {width > 0 && (
-          <svg width={width} height={H} role="img" className="rt-svg"
+          <svg width={width} height={H} viewBox={`0 0 ${width} ${H}`} preserveAspectRatio="xMinYMin meet" role="img" className="rt-svg"
             aria-label={`Net receivable as % of monthly sales by week: ${weeks.map((w) => `${fmtDay(w.from)} ${w.pct == null ? 'no sales' : `${Math.round(w.pct)}%`}`).join(', ')}`}>
             <rect className="rt-zone behind" x={L} y={y(top)} width={iw} height={y(WATCH) - y(top)} />
             <rect className="rt-zone watch" x={L} y={y(WATCH)} width={iw} height={y(GOOD) - y(WATCH)} />
@@ -473,8 +473,10 @@ export default function Dashboard() {
         </div>
       )}
 
-      <PromisesOnTime more={more} failed={moreFailed} />
-      <OverdueRatio r={ratio} failed={ratioFailed} />
+      <div className="db-grid db-grid2">
+        <PromisesOnTime more={more} failed={moreFailed} />
+        <OverdueRatio r={ratio} failed={ratioFailed} />
+      </div>
 
       {(d.stale_banks ?? []).length > 0 && (
         <div className="notice warn-notice small">
