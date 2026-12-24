@@ -140,7 +140,6 @@ export default function Layout() {
   const loadToday = useCallback(async () => {
     if (!counted) return;
     last.current = Date.now();
-    rpc('cc_ar_due_tick').catch(() => null);   // notifications for invoices falling due (075); sent at most every 15 minutes
     try {
       if (!fin) {
         const ar = await rpc('cc_ar_tick').catch(() => null);
@@ -158,6 +157,15 @@ export default function Layout() {
     return () => clearInterval(t);
   }, [counted, loadToday]);
   useEffect(() => { if (counted && Date.now() - last.current > 20000) loadToday(); }, [loc.pathname, counted, loadToday]);
+
+  // 076: the 8:30 daily summary. The database sends it once a day (a scheduled job at 8:30 where available);
+  // this asks too, for everyone, in case the job isn't there. It's a no-op once today's summaries are out.
+  useEffect(() => {
+    const tick = () => rpc('cc_notify_tick').catch(() => null);
+    tick();
+    const t = setInterval(tick, 300000);
+    return () => clearInterval(t);
+  }, []);
 
   // Pages visited, for Back; back on a page, it scrolls to where you were; a new page opens at the top.
   const navType = useNavigationType();

@@ -40,6 +40,7 @@ import FollowUpPromises from './pages/FollowUpPromises';
 import FollowUpOwners from './pages/FollowUpOwners';
 import FollowUpNotes from './pages/FollowUpNotes';
 import FollowUpReview from './pages/FollowUpReview';
+import MyWeek from './pages/MyWeek';
 import AnOverview from './pages/analysis/AnOverview';
 import AnCustomers from './pages/analysis/AnCustomers';
 import AnCustomer from './pages/analysis/AnCustomer';
@@ -70,6 +71,7 @@ function Gate() {
         {role === 'finance' && <Route path="settings" element={<Settings />} />}
         {['finance', 'sales', 'executive'].includes(role) && <Route path="followup" element={<FollowUp key="main" />} />}
         {['finance', 'sales', 'executive'].includes(role) && <Route path="followup/review" element={<FollowUpReview />} />}
+        {['finance', 'sales', 'executive'].includes(role) && <Route path="followup/week" element={<MyWeek />} />}
         {['finance', 'sales', 'executive'].includes(role) && <Route path="followup/promises" element={<FollowUpPromises />} />}
         {['finance', 'sales', 'executive'].includes(role) && <Route path="followup/notes" element={<FollowUpNotes />} />}
         {role === 'finance' && <Route path="followup/staff" element={<FollowUp staff key="staff" />} />}

@@ -37,6 +37,7 @@ export function financeSections(isAdmin = false) {
       tabs: [
         { to: '/followup', label: 'Worklist', exact: true, count: ['ar_due'] },
         { to: '/followup/review', label: 'Weekly review' },
+        { to: '/followup/week', label: 'My week' },
         { to: '/followup/promises', label: 'Promises' },
         { to: '/followup/notes', label: 'Notes', count: ['notes_due'] },
         { to: '/followup/staff', label: 'Staff' },
@@ -63,6 +64,7 @@ export function salesSections() {
       ] },
     { key: 'followup', label: 'AR follow-up', to: '/followup', count: ['ar_due', 'notes_due'],
       tabs: [
+        { to: '/followup/week', label: 'My week' },
         { to: '/followup', label: 'Worklist', exact: true, count: ['ar_due'] },
         { to: '/followup/review', label: 'Weekly review' },
         { to: '/followup/promises', label: 'Promises' },
@@ -82,6 +84,7 @@ export function executiveSections() {
     { key: 'followup', label: 'AR follow-up', to: '/followup/review',
       tabs: [
         { to: '/followup/review', label: 'Weekly review' },
+        { to: '/followup/week', label: 'My week' },
         { to: '/followup', label: 'Worklist', exact: true },
         { to: '/followup/promises', label: 'Promises' },
         { to: '/followup/notes', label: 'Notes' },
