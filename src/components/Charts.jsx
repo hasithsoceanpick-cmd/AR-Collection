@@ -166,7 +166,7 @@ export function Columns({ title, labels, titles, series, fmt, yFmt = compact, he
 }
 
 // Lines on one axis (gaps where a month has no value), with a crosshair that snaps to the nearest month.
-export function Lines({ title, labels, titles, series, fmt, yFmt, height = 220, yMax = null, table = true, note }) {
+export function Lines({ title, labels, titles, series, fmt, yFmt, height = 220, yMax = null, table = true, note, maxTicks = null }) {
   const names = titles ?? labels;
   const box = useRef(null);
   const W = useWidth(box);
@@ -192,7 +192,7 @@ export function Lines({ title, labels, titles, series, fmt, yFmt, height = 220, 
     const i = Math.max(0, Math.min(n - 1, Math.round(((px - PAD.l) / plotW) * (n - 1))));
     setAt(i);
   };
-  const every = n > 8 && W < 520 ? 3 : n > 8 && W < 760 ? 2 : 1;
+  const every = Math.max(n > 8 && W < 520 ? 3 : n > 8 && W < 760 ? 2 : 1, maxTicks ? Math.ceil(n / (W < 520 ? Math.max(2, Math.floor(maxTicks / 3)) : maxTicks)) : 1);
   const tip = at == null ? null : { x: x(at), y: 4, flip: x(at) > W * 0.6, title: names[at],
     rows: series.map((s) => ({ name: s.name, color: s.color, value: fmt(s.values[at]) })) };
   return (

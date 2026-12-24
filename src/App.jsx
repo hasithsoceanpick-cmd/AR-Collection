@@ -41,6 +41,7 @@ import FollowUpOwners from './pages/FollowUpOwners';
 import FollowUpNotes from './pages/FollowUpNotes';
 import FollowUpReview from './pages/FollowUpReview';
 import MyWeek from './pages/MyWeek';
+import CreditLimits from './pages/CreditLimits';
 import AnOverview from './pages/analysis/AnOverview';
 import AnCustomers from './pages/analysis/AnCustomers';
 import AnCustomer from './pages/analysis/AnCustomer';
@@ -116,6 +117,7 @@ function Gate() {
         {role === 'finance' && isAdmin && <Route path="backup" element={<Backup />} />}
         {role === 'finance' && isAdmin && <Route path="admin" element={<AdminOverview />} />}
         {role === 'finance' && isAdmin && <Route path="dashboard" element={<Dashboard />} />}
+        {role === 'finance' && isAdmin && <Route path="credit-limits" element={<CreditLimits />} />}
         {role === 'finance' && <Route path="photos" element={<Photos />} />}
         {role === 'finance' && <Route path="users" element={<Users />} />}
         <Route path="account" element={<Account />} />

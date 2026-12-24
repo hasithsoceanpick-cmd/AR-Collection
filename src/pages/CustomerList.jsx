@@ -22,12 +22,14 @@ export default function CustomerList() {
   const [busy, setBusy] = useState(false);
   const [profiles, setProfiles] = useState(null);   // customer no. -> payment method / staff (null: not installed)
   const [method, setMethod] = useSticky('method', '');
+  const [limits, setLimits] = useState(null);   // customer no. -> approved credit limit (077; null: not installed)
 
   useEffect(() => {
     rpc('cc_customer_list', { p_as_at: todayISO() }).then(setData).catch((e) => { setError(e.message); setData({ rows: [] }); });
     rpc('cc_customer_profiles').then((p) => setProfiles(Object.fromEntries((p?.rows ?? []).map((x) => [x.customer_no, x])))).catch(() => {});
     rpc('cc_customer_terms', { p_customer_no: null })
       .then((t) => setTerms(Object.fromEntries((t?.terms ?? []).map((x) => [x.customer_no, x])))).catch(() => {});
+    rpc('cc_credit_limit_list').then((l) => setLimits(l ?? {})).catch(() => {});
   }, []);
   // no credit period: no terms in the app, or terms without days (e.g. bill to bill)
   const noPeriod = (r) => terms != null && terms[r.customer_no]?.min_days == null;
@@ -40,9 +42,10 @@ export default function CustomerList() {
       && (!method || (method === 'none' ? !profiles?.[r.customer_no]?.pay_method : profiles?.[r.customer_no]?.pay_method === method))
       && (only === 'all' || (only === 'owing' && Math.abs(Number(r.balance)) >= 0.005) || (only === 'overdue' && Number(r.overdue) >= 0.005)
         || (only === 'noterms' && noPeriod(r))));
-    const val = (r) => (sort.key === 'name' ? r.name.toLowerCase() : ['last_invoice', 'last_receipt'].includes(sort.key) ? r[sort.key] ?? '' : Number(r[sort.key] ?? 0));
+    const val = (r) => (sort.key === 'name' ? r.name.toLowerCase() : ['last_invoice', 'last_receipt'].includes(sort.key) ? r[sort.key] ?? ''
+      : sort.key === 'limit' ? (limits?.[r.customer_no] == null ? -1 : Number(limits[r.customer_no])) : Number(r[sort.key] ?? 0));
     return [...list].sort((a, b) => (val(a) < val(b) ? -1 : val(a) > val(b) ? 1 : 0) * sort.dir || a.name.localeCompare(b.name));
-  }, [data, term, group, only, sort, terms, method, profiles]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data, term, group, only, sort, terms, method, profiles, limits]);   // eslint-disable-line react-hooks/exhaustive-deps
   const by = (key) => setSort((s) => ({ key, dir: s.key === key ? -s.dir : key === 'name' ? 1 : -1 }));
   const arrow = (key) => (sort.key === key ? (sort.dir > 0 ? ' ▲' : ' ▼') : '');
   const sum = (k) => shown.reduce((a, r) => a + Number(r[k] ?? 0), 0);
@@ -103,6 +106,7 @@ export default function CustomerList() {
                 <thead><tr>
                   <th><button type="button" className="th-sort" onClick={() => by('name')}>Customer{arrow('name')}</button></th>
                   <th>Group</th><th>{terms != null ? 'Credit terms' : 'Terms'}</th>{profiles && <th>Pays by</th>}
+                  {limits && <th className="num"><button type="button" className="th-sort" onClick={() => by('limit')}>Credit limit{arrow('limit')}</button></th>}
                   <th className="num"><button type="button" className="th-sort" onClick={() => by('balance')}>Balance{arrow('balance')}</button></th>
                   <th className="num"><button type="button" className="th-sort" onClick={() => by('overdue')}>Overdue{arrow('overdue')}</button></th>
                   <th><button type="button" className="th-sort" onClick={() => by('last_invoice')}>Last invoice{arrow('last_invoice')}</button></th>
@@ -118,13 +122,15 @@ export default function CustomerList() {
                       ? <>{terms[r.customer_no].terms}{terms[r.customer_no].min_days == null && <div className="muted small">no fixed days</div>}</>
                       : <span className="muted">None{r.terms ? <div className="small">BC: {r.terms}</div> : ''}</span>}</td>
                     {profiles && <td>{payMethodLabel(profiles[r.customer_no]?.pay_method) ?? <span className="muted">–</span>}</td>}
+                    {limits && <td className="num">{limits[r.customer_no] == null ? <span className="muted">–</span> : Number(limits[r.customer_no]) === 0 ? <span className="muted">No credit</span>
+                      : <span className={Number(r.balance) > Number(limits[r.customer_no]) + 0.005 ? 'late' : ''} title={Number(r.balance) > Number(limits[r.customer_no]) + 0.005 ? 'Balance is over the credit limit' : undefined}>{lkr(limits[r.customer_no])}</span>}</td>}
                     <td className="num strong">{Math.abs(Number(r.balance)) < 0.005 ? '–' : lkr(r.balance)}</td>
                     <td className={`num${Number(r.overdue) >= 0.005 ? ' late' : ' zero'}`}>{Number(r.overdue) >= 0.005 ? lkr(r.overdue) : '–'}</td>
                     <td>{fmtDate(r.last_invoice)}</td>
                     <td>{fmtDate(r.last_receipt)}</td>
                   </tr>
                 ))}</tbody>
-                <tfoot><tr><td>Total ({shown.length})</td><td /><td />{profiles && <td />}<td className="num">{lkr(sum('balance'))}</td><td className="num">{lkr(sum('overdue'))}</td><td /><td /></tr></tfoot>
+                <tfoot><tr><td>Total ({shown.length})</td><td /><td />{profiles && <td />}{limits && <td />}<td className="num">{lkr(sum('balance'))}</td><td className="num">{lkr(sum('overdue'))}</td><td /><td /></tr></tfoot>
               </table>
             </div>
           )}

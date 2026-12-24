@@ -31,6 +31,7 @@ export function financeSections(isAdmin = false) {
       tabs: [
         { to: '/customer-list', label: 'Customers', also: ['/customer/'] },
         { to: '/aging', label: 'Aging' },
+        ...(isAdmin ? [{ to: '/credit-limits', label: 'Credit limits' }] : []),
         { to: '/customers', label: 'BC customer files' },
       ] },
     { key: 'followup', label: 'AR follow-up', short: 'Follow-up', to: '/followup', icon: 'phone', count: ['ar_due', 'notes_due'],

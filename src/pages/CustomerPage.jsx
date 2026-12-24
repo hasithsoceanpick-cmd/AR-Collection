@@ -8,6 +8,7 @@ import LedgerStatus from '../components/LedgerStatus';
 import StatusStamp from '../components/StatusStamp';
 import FollowUpPanel from '../components/FollowUpPanel';
 import CreditTerms from '../components/CreditTerms';
+import CreditLimit from '../components/CreditLimit';
 import CustomerPin from '../components/CustomerPin';
 import { useAuth } from '../lib/auth';
 import { DropControl, DroppedNotice } from '../components/DropCustomer';
@@ -86,6 +87,7 @@ export default function CustomerPage() {
       <CustomerPin customerNo={no} />
       <LedgerStatus status={data.status} customer incomplete={c.incomplete} />
       <CreditTerms customerNo={no} onChanged={() => setRev((r) => r + 1)} />
+      <CreditLimit customerNo={no} />
 
       <div className="kpis aging-kpis">
         <div><small>Balance at {fmtDate(data.to)}</small><span>{lkr(b.balance)}</span><small>{Number(b.balance) < 0 ? 'in credit' : (() => { const n = data.open.filter((o) => Number(o.remaining) > 0).length; return `${n} open invoice${n === 1 ? '' : 's'}`; })()}</small></div>

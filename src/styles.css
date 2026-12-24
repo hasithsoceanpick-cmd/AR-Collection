@@ -2131,3 +2131,64 @@ th[aria-sort="ascending"] .fu-sort-mark, th[aria-sort="descending"] .fu-sort-mar
   body.print-week a, body.print-week .link { color: inherit; text-decoration: none; }
   body.print-week * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* 077: credit limit on the customer page */
+.credit-box.cb-ok { border-left-color: var(--leaf-ink); }
+.credit-box.cb-warn { border-left-color: var(--orange-ink); }
+.credit-box.cb-bad { border-left-color: var(--red); }
+.credit-box.cb-none { border-left-color: var(--rule); }
+.cb-main { flex: 1 1 20rem; min-width: 0; }
+.cb-meter { display: flex; align-items: center; gap: 0.6rem; margin: 0.4rem 0 0.25rem; max-width: 26rem; }
+.cb-track { flex: 1; height: 6px; border-radius: 3px; background: #E6E9F0; overflow: hidden; }
+.cb-track i { display: block; height: 100%; border-radius: 3px; background: var(--leaf-ink); }
+.cb-warn .cb-track i { background: var(--orange-ink); }
+.cb-bad .cb-track i { background: var(--red); }
+.cb-meter > span.small { flex: none; width: 4rem; color: var(--muted); }
+.cb-hold { margin: 0.35rem 0; display: flex; gap: 0.5rem; align-items: baseline; flex-wrap: wrap; }
+
+/* 077: Credit limits page (Finance Admins) */
+.credit-limits .cl-kpis > div small:last-child { color: var(--muted); font-size: 0.8125rem; }
+.cl-kpis .cl-k-warn { border-top: 3px solid var(--orange-ink); }
+.cl-kpis .cl-k-bad, .cl-result .cl-k-bad { border-top: 3px solid var(--red); }
+.cl-grade { display: inline-flex; align-items: center; justify-content: center; min-width: 1.75rem; height: 1.5rem; padding: 0 0.35rem; border-radius: 6px;
+  font-weight: 700; font-size: 0.8125rem; border: 1.5px solid; }
+.cl-grade.g-a { color: var(--leaf-ink); border-color: var(--leaf-ink); background: #F1F8EC; }
+.cl-grade.g-b { color: var(--sky-ink); border-color: var(--sky-ink); background: #EEF6FC; }
+.cl-grade.g-c { color: var(--orange-ink); border-color: var(--orange-ink); background: #FFF6E8; }
+.cl-grade.g-d { color: var(--red); border-color: var(--red); background: #FDECEC; }
+.cl-grade.g-new { color: var(--muted); border-color: var(--rule); background: transparent; }
+.cl-hold { margin-left: 0.35rem; font-size: 0.75rem; padding: 0.05rem 0.4rem; }
+.cl-table td { vertical-align: top; }
+.cl-table .cl-pick { width: 2rem; text-align: center; }
+.cl-table .cl-pick input { width: 1.05rem; height: 1.05rem; }
+.cl-name { text-align: left; font-weight: 600; }
+.cl-differs { color: var(--orange-ink); font-weight: 700; }
+.cl-bulk { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; padding: 0.6rem 0.8rem; margin: 0 0 0.75rem; background: #EEF2FA; border: 1px solid var(--rule); border-radius: var(--radius); }
+.cl-bulk input { flex: 1 1 16rem; min-width: 0; }
+.cl-settings, .cl-how { margin: 0 0 1rem; padding: 0.6rem 0.9rem; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius); }
+.cl-settings > summary, .cl-how > summary { cursor: pointer; }
+.cl-settings > summary .muted { margin-left: 0.4rem; }
+.cl-set-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.6rem 1rem; margin-top: 0.75rem; }
+.cl-set-grid .hint { font-size: 0.8125rem; }
+.cl-set-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; align-items: center; }
+.cl-trying { margin: 0.6rem 0; padding: 0.5rem 0.75rem; border-left: 4px solid var(--orange-ink); background: #FFF6E8; font-weight: 600; }
+.cl-how ol { padding-left: 1.25rem; }
+.cl-how li, .cl-how p { margin: 0.4rem 0; max-width: 60rem; }
+.cl-nav { gap: 0.75rem; align-items: baseline; margin-bottom: 0.5rem; }
+.cl-result .cl-rec span { color: var(--navy); }
+.cl-result > div small:last-child { color: var(--muted); font-size: 0.8125rem; margin-top: 0.2rem; }
+.cl-todo { margin: 0 0 0.5rem; padding: 0.55rem 0.8rem; border-left: 4px solid var(--navy); background: #EEF2FA; }
+.cl-todo.bad { border-left-color: var(--red); background: #FDECEC; }
+.cl-approve { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: flex-end; margin: 0.75rem 0 1.25rem; padding: 0.75rem 0.9rem;
+  border: 1px solid var(--rule); border-radius: var(--radius); background: var(--surface); }
+.cl-approve .field { margin: 0; }
+.cl-approve .cl-note { flex: 1 1 18rem; }
+.cl-approve .hint, .cl-approve .notice { flex-basis: 100%; margin: 0; }
+.cl-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 1.5rem; align-items: start; }
+@media (max-width: 900px) { .cl-grid { grid-template-columns: minmax(0, 1fr); } }
+.cl-steps-t td, .cl-steps-t th { padding: 0.35rem 0.5rem; }
+.cl-steps-t td.num { white-space: nowrap; }
+.cl-steps-t .cl-step th { text-align: left; padding-top: 0.75rem; color: var(--navy); font-size: 0.875rem; border-bottom: 1px solid var(--rule); background: transparent; }
+.cl-months tr.cl-counted td { font-weight: 700; background: #EEF2FA; }
+.cl-hist { list-style: none; padding: 0; margin: 0; }
+.cl-hist li { padding: 0.35rem 0; border-top: 1px solid var(--rule); }
