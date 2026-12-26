@@ -50,7 +50,7 @@ function gradeNote(r, cfg) {
     + (r.grade === 'B' && late <= n(cfg.a_late) ? ` Grade B, not A: ${r.months_n} months with purchases (A needs ${cfg.min_months_a}).` : '');
 }
 function whatToDo(r, cfg) {
-  if (r.grade === 'D') return 'No new credit: cash or advance only until they catch up on payments.';
+  if (r.grade === 'D' && n(r.mult) <= 0) return 'No new credit: cash or advance only until they catch up on payments.';
   if (r.hold) return `Hold new orders until the invoice(s) unpaid for more than ${cfg.hold_days} days are collected. Then set the limit at ${k0(r.recommended)}.`;
   if (n(r.recommended) === 0) return 'No credit limit: keep on cash / advance terms.';
   return `Set the credit limit at ${k0(r.recommended)}.`;
@@ -68,7 +68,7 @@ export default function CreditLimits() {
   const [params, setParams] = useSearchParams();
   const sel = params.get('c');
   const asAt = params.get('asAt') ?? '';
-  const view = params.get('v') === 'summary' ? 'summary' : 'list';
+  const view = ['summary', 'grade', 'over'].includes(params.get('v')) ? params.get('v') : 'list';
   const tParam = params.get('t');
   const type = tParam == null ? 'Trade' : tParam === 'all' ? '' : tParam;
   const set = (patch) => setParams((p) => { const x = new URLSearchParams(p); for (const [k, v] of Object.entries(patch)) { if (v != null && v !== '') x.set(k, v); else x.delete(k); } return x; }, { replace: !('c' in patch) });
@@ -166,12 +166,16 @@ export default function CreditLimits() {
 
       <div className="tabs cl-views" role="tablist" aria-label="View">
         <button type="button" role="tab" aria-selected={view === 'list'} className={`tab${view === 'list' ? ' on' : ''}`} onClick={() => set({ v: null })}>Customers and limits</button>
-        <button type="button" role="tab" aria-selected={view === 'summary'} className={`tab${view === 'summary' ? ' on' : ''}`} onClick={() => set({ v: 'summary' })}>Credit summary</button>
+        {[['summary', 'Credit summary'], ['grade', 'By grade'], ['over', 'Over limit']].map(([k, l]) => (
+          <button key={k} type="button" role="tab" aria-selected={view === k} className={`tab${view === k ? ' on' : ''}`} onClick={() => set({ v: k })}>{l}</button>
+        ))}
       </div>
 
       <Settings cfg={cfg} saved={data.saved} savedBy={data.saved_by} savedAt={data.saved_at} trying={trying} setTrying={setTrying} onSaved={() => { setTrying(null); load(); }} />
 
-      {view === 'summary' ? <Summary rows={rows} cfg={cfg} asAt={data.as_at} onOpen={(c) => set({ c })} /> : <>
+      {view === 'summary' ? <Summary rows={rows} cfg={cfg} asAt={data.as_at} onOpen={(c) => set({ c })} />
+        : view === 'grade' ? <ByGrade rows={rows} cfg={cfg} asAt={data.as_at} onOpen={(c) => set({ c })} />
+          : view === 'over' ? <OverLimit rows={rows} cfg={cfg} asAt={data.as_at} onOpen={(c) => set({ c })} /> : <>
       <div className="kpis cl-kpis">
         <div><small>{type || 'All'} customers</small><span>{typed.length}</span><small>{typed.filter((r) => r.grade === 'New').length} new, no payment record</small></div>
         <div><small>Total recommended</small><span>{k0(sum(typed, (r) => r.recommended))}</span><small>LKR at these settings</small></div>
@@ -369,7 +373,7 @@ function HowItWorks({ cfg }) {
         <li><strong>A customer who pays on time still owes money.</strong> They keep buying while earlier invoices wait to be paid, so the normal balance is monthly sales × the days they take to pay ÷ 30.</li>
         <li><strong>Buffer days</strong> ({cfg.buffer}) give room for collection runs, cheque clearing and the next order.</li>
         <li><strong>The busiest months.</strong> Hotels buy more in season: the average of the {cfg.months} busiest months covers the season without letting one odd month set the limit. Net sales = invoices less credit memos.</li>
-        <li><strong>How they actually pay.</strong> Days from each invoice date to the date the payment was applied in BC, with bigger invoices counting more (credit memos are not payments). Good payers (A) get ×{cfg.mult_a}, B ×{cfg.mult_b}, slow payers (C) ×{cfg.mult_c}, very slow payers (D) ×{cfg.mult_d}: no new credit. Slow payers always owe more, so basing limits on what they owe today would reward slow paying.</li>
+        <li><strong>How they actually pay.</strong> Days from each invoice date to the date the payment was applied in BC, with bigger invoices counting more (credit memos are not payments). Good payers (A) get ×{cfg.mult_a}, B ×{cfg.mult_b}, slow payers (C) ×{cfg.mult_c}, very slow payers (D) ×{cfg.mult_d}{n(cfg.mult_d) <= 0 ? ': no new credit' : ''}. Slow payers always owe more, so basing limits on what they owe today would reward slow paying.</li>
         <li><strong>Round up</strong> to the nearest {k0(cfg.round_to)}, then check against what really happened: the chart on each customer shows what they owed every day against the limit. Often over the limit is a collection issue, not a reason to raise it.</li>
       </ol>
       <p>Terms come from the app&apos;s credit terms, else the BC payment terms code, else {cfg.default_terms} days. A customer is on hold when an invoice has been unpaid for more than {cfg.hold_days} days.</p>
@@ -387,6 +391,13 @@ function Workings({ no, asAt, trying, cfg, list, onBack, onPick, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [wbBusy, setWbBusy] = useState(false);
+  const [typeBusy, setTypeBusy] = useState(false);
+  async function setType(t) {
+    setTypeBusy(true); setMsg('');
+    try { await rpc('cc_credit_type_set', { p_customer_no: no, p_type: t || null }); await load(); onSaved(); }
+    catch (e) { setMsg(e.message.includes('cc_credit_type_set') ? 'Changing the type needs the 079 update in the database.' : e.message); }
+    setTypeBusy(false);
+  }
   async function downloadWb() {
     setWbBusy(true); setMsg('');
     try {
@@ -454,7 +465,14 @@ function Workings({ no, asAt, trying, cfg, list, onBack, onPick, onSaved }) {
       <div className="page-head">
         <div>
           <h1>{r.name}</h1>
-          <p className="muted">{[r.customer_no, r.group, r.type, r.not_in_ar ? 'not in AR follow-up' : null].filter(Boolean).join(' · ')} · 12 months {dmy(d.from)} to {dmy(d.as_at)}</p>
+          <p className="muted">{[r.customer_no, r.group, r.not_in_ar ? 'not in AR follow-up' : null].filter(Boolean).join(' · ')} · 12 months {dmy(d.from)} to {dmy(d.as_at)}</p>
+          <label className="cl-type small">Type{' '}
+            <select value={r.type_set ? r.type : ''} disabled={typeBusy} onChange={(e) => setType(e.target.value)} aria-label="Customer type">
+              <option value="">{r.type_auto} (from the invoices)</option>
+              {['Trade', 'Retail', 'One-off'].filter((t) => t !== r.type_auto).map((t) => <option key={t} value={t}>{t}</option>)}
+            </select>
+            {r.type_set && <span className="muted"> set by Finance</span>}
+          </label>
         </div>
         <div className="row">
           <button type="button" className="btn" disabled={wbBusy} onClick={downloadWb}>{wbBusy ? 'Making the file…' : 'Workbook for this customer'}</button>
@@ -562,5 +580,110 @@ function Workings({ no, asAt, trying, cfg, list, onBack, onPick, onSaved }) {
         </div>
       )}
     </section>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// By grade and Over limit, as in the workbook: the same customers as the Credit summary (an unpaid balance).
+const TYPE_PICK = ['All', 'Trade', 'Retail', 'One-off', 'No sales'];
+const GRADE_ORDER = ['A', 'B', 'C', 'D', 'New'];
+const sales12 = (r) => (r.months ?? []).reduce((a, v) => a + n(v), 0);
+function gradeMeans(g, c) {
+  return g === 'A' ? `Up to ${c.a_late} days late, with ${c.min_months_a}+ months of purchases` : g === 'B' ? `Up to ${c.b_late} days late (or an A-level payer with less history)`
+    : g === 'C' ? `Up to ${c.c_late} days late` : g === 'D' ? `More than ${c.c_late} days late` : 'No paid invoices yet';
+}
+const multOf = (g, c) => n(c[{ A: 'mult_a', B: 'mult_b', C: 'mult_c', D: 'mult_d', New: 'mult_new' }[g]]);
+const minus = (v) => (v < 0 ? `(${k0(-v)})` : k0(v));
+
+function ByGrade({ rows, cfg, asAt, onOpen }) {
+  const [pick, setPick] = useState('All');
+  const all = useMemo(() => summarise(rows, Number(cfg.warn_pct ?? 0.8)), [rows, cfg.warn_pct]);
+  const list = all.filter((x) => pick === 'All' || x.r.type === pick).map((x) => ({ ...x, sales: sales12(x.r) }))
+    .sort((a, b) => (GRADE_ORDER.indexOf(a.r.grade) - GRADE_ORDER.indexOf(b.r.grade)) || (b.sales - a.sales));
+  const tot = (l, f) => l.reduce((a, x) => a + n(f(x)), 0);
+  return (
+    <div className="cl-summary">
+      <div className="filters">
+        <label className="small">Customer type <select value={pick} onChange={(e) => setPick(e.target.value)}>{TYPE_PICK.map((t) => <option key={t}>{t}</option>)}</select></label>
+        <span className="muted small">Customers with an unpaid balance on {dmy(asAt)}, by payment grade. Credit limit = approved here, otherwise recommended.</span>
+      </div>
+      <div className="table-wrap flat"><table className="table cs-cats cg-table">
+        <thead><tr><th>Grade</th><th>What it means</th><th className="num">Multiplier</th><th className="num">Customers</th><th className="num">% of customers</th>
+          <th className="num">Net sales (12 months)</th><th className="num">Credit limit</th><th className="num">Owed</th><th className="num">Over limit</th><th className="num">On hold</th></tr></thead>
+        <tbody>{GRADE_ORDER.map((g) => {
+          const l = list.filter((x) => x.r.grade === g);
+          return (<tr key={g}><td><Grade g={g} /></td><td className="small">{gradeMeans(g, cfg)}</td><td className="num">×{multOf(g, cfg)}</td><td className="num">{l.length}</td>
+            <td className="num">{list.length ? `${Math.round((100 * l.length) / list.length)}%` : '–'}</td><td className="num">{k0(tot(l, (x) => x.sales))}</td>
+            <td className="num">{k0(tot(l, (x) => x.lim))}</td><td className="num">{k0(tot(l, (x) => x.owed))}</td>
+            <td className="num">{l.filter((x) => x.owed > x.lim).length}</td><td className="num">{l.filter((x) => x.r.hold).length}</td></tr>);
+        })}</tbody>
+        <tfoot><tr><td>Total</td><td /><td /><td className="num">{list.length}</td><td className="num">{list.length ? '100%' : '–'}</td><td className="num">{k0(tot(list, (x) => x.sales))}</td>
+          <td className="num">{k0(tot(list, (x) => x.lim))}</td><td className="num">{k0(tot(list, (x) => x.owed))}</td>
+          <td className="num">{list.filter((x) => x.owed > x.lim).length}</td><td className="num">{list.filter((x) => x.r.hold).length}</td></tr></tfoot>
+      </table></div>
+      {list.length === 0 ? <div className="empty"><p>No customer matches.</p></div> : (
+        <div className="table-wrap"><table className="table cl-table cs-table">
+          <thead><tr><th>Customer</th><th>Grade</th><th className="num">Terms</th><th className="num">Months bought</th><th className="num">Net sales</th><th className="num">Days to pay</th>
+            <th className="num">Credit limit</th><th className="num">Owed</th><th className="num">Over / (under)</th><th className="num">Oldest unpaid</th><th>On hold</th></tr></thead>
+          <tbody>{list.map((x) => (
+            <tr key={x.r.customer_no} className="click" onClick={() => onOpen(x.r.customer_no)}>
+              <td><button type="button" className="link cl-name" onClick={(e) => { e.stopPropagation(); onOpen(x.r.customer_no); }}>{x.r.name}</button>
+                <div className="muted small">{x.r.customer_no} · {x.r.type}</div></td>
+              <td><Grade g={x.r.grade} /></td><td className="num">{x.r.terms}</td><td className="num">{x.r.months_n}</td><td className="num">{k0(x.sales)}</td>
+              <td className="num">{x.r.avg_days == null ? '–' : <>{Math.round(n(x.r.avg_days))}<div className={`small ${n(x.r.late) > n(cfg.c_late) ? 'late' : 'muted'}`}>{n(x.r.late) >= 0 ? `${Math.round(n(x.r.late))} late` : `${Math.abs(Math.round(n(x.r.late)))} early`}</div></>}</td>
+              <td className="num">{x.lim > 0 ? k0(x.lim) : <span className="muted">No credit</span>}<div className="muted small">{x.from === 'Approved' ? 'approved' : 'recommended'}</div></td>
+              <td className="num strong">{k0(x.owed)}</td><td className={`num${x.owed > x.lim ? ' late' : ''}`}>{minus(x.owed - x.lim)}</td>
+              <td className={`num${n(x.r.oldest) > n(cfg.hold_days) ? ' late' : ''}`}>{x.r.oldest == null ? '–' : `${x.r.oldest} days`}</td>
+              <td>{x.r.hold ? <span className="pill bad">Hold</span> : <span className="muted">No</span>}</td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+      )}
+    </div>
+  );
+}
+
+function OverLimit({ rows, cfg, asAt, onOpen }) {
+  const all = useMemo(() => summarise(rows, Number(cfg.warn_pct ?? 0.8)), [rows, cfg.warn_pct]);
+  const list = all.filter((x) => x.owed > x.lim).map((x) => ({ ...x, over: x.owed - x.lim })).sort((a, b) => b.over - a.over);
+  const tot = (l, f) => l.reduce((a, x) => a + n(f(x)), 0);
+  const totOver = tot(list, (x) => x.over);
+  return (
+    <div className="cl-summary">
+      <p className="muted small">Customers owing more than their credit limit on {dmy(asAt)} (approved here, otherwise recommended), largest amount over first. These are the Exceeded groups of the Credit summary.</p>
+      <div className="ol-tables">
+        <div className="table-wrap flat"><table className="table cs-cats">
+          <thead><tr><th>Customer type</th><th className="num">Customers</th><th className="num">Credit limit</th><th className="num">Owed</th><th className="num">Over by</th></tr></thead>
+          <tbody>{['Trade', 'Retail', 'One-off', 'No sales'].map((t) => { const l = list.filter((x) => x.r.type === t); return (
+            <tr key={t}><td>{t}</td><td className="num">{l.length}</td><td className="num">{k0(tot(l, (x) => x.lim))}</td><td className="num">{k0(tot(l, (x) => x.owed))}</td><td className="num">{k0(tot(l, (x) => x.over))}</td></tr>); })}</tbody>
+          <tfoot><tr><td>Total</td><td className="num">{list.length}</td><td className="num">{k0(tot(list, (x) => x.lim))}</td><td className="num">{k0(tot(list, (x) => x.owed))}</td><td className="num">{k0(totOver)}</td></tr></tfoot>
+        </table></div>
+        <div className="table-wrap flat"><table className="table cs-cats">
+          <thead><tr><th>Grade</th><th className="num">Customers</th><th className="num">Over by</th><th className="num">% of total over</th></tr></thead>
+          <tbody>{GRADE_ORDER.map((g) => { const l = list.filter((x) => x.r.grade === g); const o = tot(l, (x) => x.over); return (
+            <tr key={g}><td><Grade g={g} /></td><td className="num">{l.length}</td><td className="num">{k0(o)}</td><td className="num">{totOver > 0 ? `${Math.round((100 * o) / totOver)}%` : '–'}</td></tr>); })}</tbody>
+          <tfoot><tr><td>Total</td><td className="num">{list.length}</td><td className="num">{k0(totOver)}</td><td className="num">{totOver > 0 ? '100%' : '–'}</td></tr></tfoot>
+        </table></div>
+      </div>
+      {list.length === 0 ? <div className="empty"><p>No customer is over their limit.</p></div> : (
+        <div className="table-wrap"><table className="table cl-table cs-table">
+          <thead><tr><th>Customer</th><th>Grade</th><th className="num">Credit limit</th><th className="num">Owed</th><th className="num">Over by</th><th className="num">% of limit used</th>
+            <th className="num">Overdue (past terms)</th><th className="num">Oldest unpaid</th><th>On hold</th><th className="num">Terms</th></tr></thead>
+          <tbody>{list.map((x) => (
+            <tr key={x.r.customer_no} className="click" onClick={() => onOpen(x.r.customer_no)}>
+              <td><button type="button" className="link cl-name" onClick={(e) => { e.stopPropagation(); onOpen(x.r.customer_no); }}>{x.r.name}</button>
+                <div className="muted small">{x.r.customer_no} · {x.r.type}</div></td>
+              <td><Grade g={x.r.grade} /></td>
+              <td className="num">{x.lim > 0 ? k0(x.lim) : <span className="muted">No credit</span>}<div className="muted small">{x.from === 'Approved' ? 'approved' : 'recommended'}</div></td>
+              <td className="num strong">{k0(x.owed)}</td><td className="num late">{k0(x.over)}</td><td className="num">{x.used == null ? 'n/a' : `${Math.round(x.used * 100)}%`}</td>
+              <td className={`num${x.overdue > 0.5 ? ' late' : ''}`}>{x.overdue > 0.5 ? k0(x.overdue) : '–'}</td>
+              <td className={`num${n(x.r.oldest) > n(cfg.hold_days) ? ' late' : ''}`}>{x.r.oldest == null ? '–' : `${x.r.oldest} days`}</td>
+              <td>{x.r.hold ? <span className="pill bad">Hold</span> : <span className="muted">No</span>}</td><td className="num">{x.r.terms}</td>
+            </tr>
+          ))}</tbody>
+          <tfoot><tr><td>Total ({list.length})</td><td /><td className="num">{k0(tot(list, (x) => x.lim))}</td><td className="num">{k0(tot(list, (x) => x.owed))}</td><td className="num">{k0(totOver)}</td><td /><td className="num">{k0(tot(list, (x) => x.overdue))}</td><td /><td /><td /></tr></tfoot>
+        </table></div>
+      )}
+    </div>
   );
 }

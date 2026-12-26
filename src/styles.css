@@ -2209,3 +2209,10 @@ th[aria-sort="ascending"] .fu-sort-mark, th[aria-sort="descending"] .fu-sort-mar
 .cs-table td:first-child { min-width: 13rem; }
 .cs-table .cs-pill { white-space: normal; line-height: 1.25; }
 .cs-table th { font-size: 0.8125rem; }
+
+/* 079: By grade, Over limit, customer type */
+.cg-table { margin-bottom: 1rem; }
+.ol-tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 1rem; margin-bottom: 1rem; }
+.ol-tables .table-wrap { margin: 0; }
+.cl-type { display: inline-flex; gap: 0.4rem; align-items: center; margin-top: 0.25rem; }
+.cl-type select { padding: 0.2rem 0.4rem; }
