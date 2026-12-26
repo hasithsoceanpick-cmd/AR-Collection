@@ -31,8 +31,10 @@ export const SETTINGS = [
   ['min_months_a', 'Months with purchases needed for grade A', 'Less history = grade B at best.', 1],
   ['hold_days', 'Hold if an invoice is unpaid for more than (days)', '', 1],
   ['round_to', 'Round the limit up to the nearest', '', 1000],
+  ['warn_pct', 'Summary: "About to exceed" at (% of the limit)', 'Owed at or above this share of the limit.', 5, 100],
 ];
-const TYPES = [['Trade', 'Trade'], ['Retail', 'Retail'], ['One-off', 'One-off'], ['', 'All']];
+const scaled = (k, v) => { const e = SETTINGS.find(([x]) => x === k); const f = e?.[4] ?? 1; return v == null || v === '' ? '' : Math.round(Number(v) * f * 1e6) / 1e6; };
+const TYPES = [['Trade', 'Trade'], ['Retail', 'Retail'], ['One-off', 'One-off'], ['No sales', 'No sales'], ['', 'All']];
 const SHOW = [['', 'Everyone'], ['review', 'To approve'], ['approved', 'Approved'], ['hold', 'On hold'], ['over', 'Over the limit'], ['bc', 'Differs from BC']];
 const limitOf = (r) => (r.approved != null ? n(r.approved) : n(r.recommended));
 const state = (r) => (r.approved == null ? 'none' : Math.abs(n(r.approved) - n(r.recommended)) < 0.5 ? 'same' : 'differs');
@@ -66,6 +68,7 @@ export default function CreditLimits() {
   const [params, setParams] = useSearchParams();
   const sel = params.get('c');
   const asAt = params.get('asAt') ?? '';
+  const view = params.get('v') === 'summary' ? 'summary' : 'list';
   const tParam = params.get('t');
   const type = tParam == null ? 'Trade' : tParam === 'all' ? '' : tParam;
   const set = (patch) => setParams((p) => { const x = new URLSearchParams(p); for (const [k, v] of Object.entries(patch)) { if (v != null && v !== '') x.set(k, v); else x.delete(k); } return x; }, { replace: !('c' in patch) });
@@ -130,7 +133,11 @@ export default function CreditLimits() {
     dlRef.current.open = false; setBusy(kind);
     try {
       const x = await import('../lib/creditExcel');
-      if (kind === 'bc') await x.downloadForBc(rows, data); else await x.downloadAll(shown, data, type);
+      if (kind === 'wb') {
+        const wb = await rpc('cc_credit_workbook', { p_as_at: asAt || null, p_settings: trying });
+        const { downloadCreditWorkbook } = await import('../lib/creditWorkbook');
+        await downloadCreditWorkbook(wb, {});
+      } else if (kind === 'bc') await x.downloadForBc(rows, data); else await x.downloadAll(shown, data, type);
     } catch (e) { setMsg(`Couldn't make the Excel file: ${e.message}`); }
     setBusy('');
   }
@@ -144,8 +151,9 @@ export default function CreditLimits() {
           <label className="field inline"><span className="flabel">As at</span>
             <input type="date" value={asAt || data.as_at} max={data.today} onChange={(e) => set({ asAt: e.target.value === data.ledger_to ? '' : e.target.value })} /></label>
           <details className="db-dl" ref={dlRef}>
-            <summary className="btn">{busy === 'bc' || busy === 'all' ? 'Making the file…' : 'Download'}</summary>
+            <summary className="btn">{busy === 'bc' || busy === 'all' || busy === 'wb' ? 'Making the file…' : 'Download'}</summary>
             <div className="db-dl-menu" role="menu">
+              <button type="button" role="menuitem" onClick={() => download('wb')}><strong>Full calculator workbook</strong><span>Credit Summary, Calculator, every customer and the ledger behind it: live, and it still calculates in Excel</span></button>
               <button type="button" role="menuitem" onClick={() => download('bc')}><strong>Approved limits for BC</strong><span>Customer No., Name, Credit Limit (LCY) and what to do in BC</span></button>
               <button type="button" role="menuitem" onClick={() => download('all')}><strong>This list with the workings</strong><span>Every column and the 12 months of sales, as filtered</span></button>
             </div>
@@ -156,8 +164,14 @@ export default function CreditLimits() {
         {' '}{dmy(data.from)} to {dmy(data.as_at)}. Approve a limit to show it on the customer&apos;s page. Then enter it in Credit Limit (LCY) on the BC customer card: BC stays the source of truth.</p>
       {short && <p className="warn-text small">The uploaded ledger starts on {dmy(data.ledger_from)}, so the first months are missing: sales and days to pay cover less than 12 months.</p>}
 
+      <div className="tabs cl-views" role="tablist" aria-label="View">
+        <button type="button" role="tab" aria-selected={view === 'list'} className={`tab${view === 'list' ? ' on' : ''}`} onClick={() => set({ v: null })}>Customers and limits</button>
+        <button type="button" role="tab" aria-selected={view === 'summary'} className={`tab${view === 'summary' ? ' on' : ''}`} onClick={() => set({ v: 'summary' })}>Credit summary</button>
+      </div>
+
       <Settings cfg={cfg} saved={data.saved} savedBy={data.saved_by} savedAt={data.saved_at} trying={trying} setTrying={setTrying} onSaved={() => { setTrying(null); load(); }} />
 
+      {view === 'summary' ? <Summary rows={rows} cfg={cfg} asAt={data.as_at} onOpen={(c) => set({ c })} /> : <>
       <div className="kpis cl-kpis">
         <div><small>{type || 'All'} customers</small><span>{typed.length}</span><small>{typed.filter((r) => r.grade === 'New').length} new, no payment record</small></div>
         <div><small>Total recommended</small><span>{k0(sum(typed, (r) => r.recommended))}</span><small>LKR at these settings</small></div>
@@ -170,7 +184,7 @@ export default function CreditLimits() {
       <div className="filters">
         <input className="search" type="search" placeholder="Search name or number" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search customers" />
         <div className="tabs" role="tablist" aria-label="Type of customer">
-          {TYPES.map(([k, l]) => <button key={l} type="button" role="tab" aria-selected={type === k} className={`tab${type === k ? ' on' : ''}`} onClick={() => set({ t: k === '' ? 'all' : k === 'Trade' ? null : k })}>{l} ({counts[k]})</button>)}
+          {TYPES.filter(([k]) => k !== 'No sales' || counts[k] > 0).map(([k, l]) => <button key={l} type="button" role="tab" aria-selected={type === k} className={`tab${type === k ? ' on' : ''}`} onClick={() => set({ t: k === '' ? 'all' : k === 'Trade' ? null : k })}>{l} ({counts[k]})</button>)}
         </div>
         <select value={grade} onChange={(e) => setGrade(e.target.value)} aria-label="Grade">
           <option value="">Every grade</option>{['A', 'B', 'C', 'D', 'New'].map((g) => <option key={g} value={g}>{g === 'New' ? 'New' : `Grade ${g}`}</option>)}
@@ -230,21 +244,94 @@ export default function CreditLimits() {
           </table>
         </div>
       )}
+      </>}
       <HowItWorks cfg={cfg} />
     </section>
   );
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// The Credit Summary, as in the workbook: customers with an unpaid balance against their credit limit
+// (the limit approved in the app, otherwise the recommended one), worst first.
+export const STATUS = [
+  ['exceeded', 'Exceeded'], ['nocredit', 'Exceeded - no credit allowed'], ['about', 'About to exceed'], ['within', 'Within limit'],
+];
+export function summarise(rows, warn) {
+  return rows.filter((r) => n(r.owed) > 1).map((r, i) => {
+    const lim = limitOf(r); const owed = n(r.owed);
+    const status = lim <= 0 ? 'nocredit' : owed > lim + 0.005 ? 'exceeded' : owed >= warn * lim ? 'about' : 'within';
+    return { r, i, lim, owed, overdue: n(r.overdue), used: lim > 0 ? owed / lim : null, status, from: r.approved != null ? 'Approved' : 'Recommended' };
+  }).sort((a, b) => ((b.used ?? 1e9) - (a.used ?? 1e9)) || (a.i - b.i));
+}
+function Summary({ rows, cfg, asAt, onOpen }) {
+  const [only, setOnly] = useState('');
+  const [q, setQ] = useState('');
+  const warn = Number(cfg.warn_pct ?? 0.8);
+  const all = useMemo(() => summarise(rows, warn), [rows, warn]);
+  const s = q.trim().toLowerCase();
+  const list = all.filter((x) => (!only || x.status === only) && (!s || `${x.r.name} ${x.r.customer_no}`.toLowerCase().includes(s)));
+  const tot = (l, k) => l.reduce((a, x) => a + n(x[k]), 0);
+  return (
+    <div className="cl-summary">
+      <p className="muted small">Customers with an unpaid balance on {dmy(asAt)}, against their credit limit: the limit approved here, otherwise the recommended one.
+        {' '}&ldquo;About to exceed&rdquo; = owed at {Math.round(warn * 100)}% of the limit or more. Click a group to see only those customers.</p>
+      <div className="table-wrap flat cs-cats-wrap"><table className="table cs-cats">
+        <thead><tr><th>Category</th><th className="num">Customers</th><th className="num">Credit limit</th><th className="num">Owed</th><th className="num">Overdue</th></tr></thead>
+        <tbody>{STATUS.map(([k, l]) => {
+          const g = all.filter((x) => x.status === k);
+          return (
+            <tr key={k} className={`cs-${k}${only === k ? ' on' : ''}`}>
+              <td><button type="button" className="link cs-cat" aria-pressed={only === k} onClick={() => setOnly(only === k ? '' : k)}><span className={`cs-pill cs-${k}`}>{l}</span></button></td>
+              <td className="num">{g.length}</td><td className="num">{k0(tot(g, 'lim'))}</td><td className="num">{k0(tot(g, 'owed'))}</td><td className="num">{k0(tot(g, 'overdue'))}</td>
+            </tr>
+          );
+        })}</tbody>
+        <tfoot><tr><td>Total</td><td className="num">{all.length}</td><td className="num">{k0(tot(all, 'lim'))}</td><td className="num">{k0(tot(all, 'owed'))}</td><td className="num">{k0(tot(all, 'overdue'))}</td></tr></tfoot>
+      </table></div>
+
+      <div className="filters">
+        <input className="search" type="search" placeholder="Search name or number" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the summary" />
+        {only && <button type="button" className="link small" onClick={() => setOnly('')}>Show every group</button>}
+        <span className="muted small">{list.length} of {all.length} customers</span>
+      </div>
+      {list.length === 0 ? <div className="empty"><p>No customer matches.</p></div> : (
+        <div className="table-wrap"><table className="table cl-table cs-table">
+          <thead><tr><th>Customer</th><th>Grade</th><th className="num">Terms</th><th className="num">Credit limit</th><th className="num">Owed</th>
+            <th className="num">Overdue (past terms)</th><th className="num">Oldest unpaid</th><th className="num">% of limit used</th><th className="num">Headroom / (over)</th><th>Status</th></tr></thead>
+          <tbody>{list.map((x) => (
+            <tr key={x.r.customer_no} className="click" onClick={() => onOpen(x.r.customer_no)}>
+              <td><button type="button" className="link cl-name" onClick={(e) => { e.stopPropagation(); onOpen(x.r.customer_no); }}>{x.r.name}</button>
+                <div className="muted small">{x.r.customer_no} · {x.r.type}</div></td>
+              <td><Grade g={x.r.grade} /></td>
+              <td className="num">{x.r.terms}</td>
+              <td className="num">{x.lim > 0 ? k0(x.lim) : <span className="muted">No credit</span>}<div className="muted small">{x.from === 'Approved' ? 'approved' : 'recommended'}</div></td>
+              <td className="num strong">{k0(x.owed)}</td>
+              <td className={`num${x.overdue > 0.5 ? ' late' : ''}`}>{x.overdue > 0.5 ? k0(x.overdue) : '–'}</td>
+              <td className={`num${n(x.r.oldest) > n(cfg.hold_days) ? ' late' : ''}`}>{x.r.oldest == null ? '–' : `${x.r.oldest} days`}</td>
+              <td className="num">{x.used == null ? 'n/a' : `${Math.round(x.used * 100)}%`}</td>
+              <td className={`num${x.lim - x.owed < 0 ? ' late' : ''}`}>{x.lim - x.owed < 0 ? `(${k0(x.owed - x.lim)})` : k0(x.lim - x.owed)}</td>
+              <td><span className={`cs-pill cs-${x.status}`}>{STATUS.find(([k]) => k === x.status)[1]}</span></td>
+            </tr>
+          ))}</tbody>
+          <tfoot><tr><td>Total ({list.length})</td><td /><td /><td className="num">{k0(tot(list, 'lim'))}</td><td className="num">{k0(tot(list, 'owed'))}</td>
+            <td className="num">{k0(tot(list, 'overdue'))}</td><td /><td /><td className="num">{k0(tot(list, 'lim') - tot(list, 'owed'))}</td><td /></tr></tfoot>
+        </table></div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 function Settings({ cfg, saved, savedBy, savedAt, trying, setTrying, onSaved }) {
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState(cfg);
+  const toForm = (x) => Object.fromEntries(SETTINGS.map(([k]) => [k, scaled(k, x[k])]));
+  const [form, setForm] = useState(() => toForm(cfg));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  useEffect(() => { setForm(cfg); }, [cfg]);
-  const changed = SETTINGS.some(([k]) => String(form[k]) !== String(cfg[k]));
+  useEffect(() => { setForm(toForm(cfg)); }, [cfg]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const changed = SETTINGS.some(([k]) => String(form[k]) !== String(scaled(k, cfg[k])));
   const differsFromSaved = SETTINGS.some(([k]) => String(cfg[k]) !== String(saved[k]));
-  const asNumbers = () => Object.fromEntries(SETTINGS.map(([k]) => [k, form[k] === '' ? null : Number(form[k])]));
+  const asNumbers = () => Object.fromEntries(SETTINGS.map(([k, , , , f]) => [k, form[k] === '' ? null : Number(form[k]) / (f ?? 1)]));
   async function save(body) {
     setBusy(true); setErr('');
     try { await rpc('cc_credit_settings_set', { p_settings: body }); onSaved(); } catch (e) { setErr(e.message); }
@@ -252,7 +339,7 @@ function Settings({ cfg, saved, savedBy, savedAt, trying, setTrying, onSaved }) 
   }
   return (
     <details className="cl-settings" open={open || Boolean(trying)} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary><strong>Settings</strong> <span className="muted small">{SETTINGS.slice(0, 3).map(([k, l]) => `${l.split(' ').slice(0, 2).join(' ').toLowerCase()} ${cfg[k]}`).join(' · ')} · A/B/C up to {cfg.a_late}/{cfg.b_late}/{cfg.c_late} days late · hold over {cfg.hold_days} days</span></summary>
+      <summary><strong>Settings</strong> <span className="muted small">{SETTINGS.slice(0, 3).map(([k, l]) => `${l.split(' ').slice(0, 2).join(' ').toLowerCase()} ${cfg[k]}`).join(' · ')} · A/B/C up to {cfg.a_late}/{cfg.b_late}/{cfg.c_late} days late · hold over {cfg.hold_days} days · about to exceed at {Math.round(Number(cfg.warn_pct ?? 0.8) * 100)}%</span></summary>
       {trying && <p className="cl-trying">Trying these settings: nothing is saved. Save them for everyone, or go back to the saved ones.</p>}
       <form className="cl-set-grid" onSubmit={(e) => { e.preventDefault(); setTrying(asNumbers()); }}>
         {SETTINGS.map(([k, l, hint, step]) => (
@@ -299,6 +386,16 @@ function Workings({ no, asAt, trying, cfg, list, onBack, onPick, onSaved }) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  const [wbBusy, setWbBusy] = useState(false);
+  async function downloadWb() {
+    setWbBusy(true); setMsg('');
+    try {
+      const wb = await rpc('cc_credit_workbook', { p_as_at: asAt || null, p_settings: trying });
+      const { downloadCreditWorkbook } = await import('../lib/creditWorkbook');
+      await downloadCreditWorkbook(wb, { selected: no });
+    } catch (e) { setMsg(`Couldn't make the workbook: ${e.message}`); }
+    setWbBusy(false);
+  }
   const load = useCallback(async () => {
     setError('');
     try {
@@ -359,7 +456,10 @@ function Workings({ no, asAt, trying, cfg, list, onBack, onPick, onSaved }) {
           <h1>{r.name}</h1>
           <p className="muted">{[r.customer_no, r.group, r.type, r.not_in_ar ? 'not in AR follow-up' : null].filter(Boolean).join(' · ')} · 12 months {dmy(d.from)} to {dmy(d.as_at)}</p>
         </div>
-        <Link className="btn" to={`/customer/${encodeURIComponent(no)}`}>Customer page</Link>
+        <div className="row">
+          <button type="button" className="btn" disabled={wbBusy} onClick={downloadWb}>{wbBusy ? 'Making the file…' : 'Workbook for this customer'}</button>
+          <Link className="btn" to={`/customer/${encodeURIComponent(no)}`}>Customer page</Link>
+        </div>
       </div>
       {trying && <p className="cl-trying">Worked out with the settings you are trying (not saved).</p>}
 
@@ -414,6 +514,7 @@ function Workings({ no, asAt, trying, cfg, list, onBack, onPick, onSaved }) {
             <tr><td>Oldest unpaid invoice on {dmy(d.as_at)}</td><td className="num">{r.oldest == null ? 'nothing unpaid' : `${r.oldest} days`}</td></tr>
             <tr><td>On hold? (unpaid over {c.hold_days} days)</td><td className={`num${r.hold ? ' late' : ''}`}>{r.hold ? 'Yes' : 'No'}</td></tr>
             <tr><td>Owed on {dmy(d.as_at)} (unpaid invoices)</td><td className="num">{k0(r.owed)}</td></tr>
+            <tr><td>Of which overdue (past {r.terms} days terms)</td><td className={`num${n(r.overdue) > 0.5 ? ' late' : ''}`}>{k0(r.overdue)}</td></tr>
             <tr><td>Highest owed on any day{peak > 0 ? <div className="muted small">on {dmy(addDays(d.days.from, peakDay))}</div> : null}</td><td className="num">{k0(peak)}</td></tr>
             <tr><td>Days they owed more than {limit > 0 ? k0(limit) : 'the limit'}<div className="muted small">How often BC would have warned. Many days = slower than terms.</div></td><td className="num">{daysOver == null ? 'n/a' : daysOver}</td></tr>
           </tbody></table>
