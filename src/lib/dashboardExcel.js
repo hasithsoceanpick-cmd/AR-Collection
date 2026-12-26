@@ -4,6 +4,7 @@ import { driverSummary, DRIVER_PARTS } from '../components/DashDrivers';
 import { onWayGroups, itemRef, itemStatus } from '../components/DashOnWay';
 import { ref } from './format';
 import { KIND_LABEL } from './workflow';
+import { creditTotals } from '../components/DashCredit';
 
 const n = (x) => Number(x ?? 0);
 const pct = (a, b) => (b > 0 ? (100 * a) / b : null);
@@ -12,8 +13,8 @@ const day = (x) => (x ? String(x).slice(0, 10) : null);
 const band = (p) => (p == null ? '' : p <= 15 ? 'Good' : p <= 30 ? 'Watch' : 'Behind');
 
 // d: cc_dashboard, ar: cc_ar_worklist, more: cc_dashboard_more, ratio: cc_dashboard_ratio, drivers: collections with drivers,
-// onWay: cc_dashboard_on_way, uploads: cc_bc_upload_dates, basis: 'date' | 'today'
-export async function downloadDashboard({ d, ar, more, ratio, drivers, onWay, uploads }) {
+// onWay: cc_dashboard_on_way, uploads: cc_bc_upload_dates, credit: { data: cc_credit_limits, all: summarise() }
+export async function downloadDashboard({ d, ar, more, ratio, drivers, onWay, uploads, credit }) {
   const now = new Date();
   const stamp = `${dmy(new Date(now.getTime() + 5.5 * 3600e3).toISOString())} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const sub = `As at ${stamp} · amounts in LKR`;
@@ -45,6 +46,10 @@ export async function downloadDashboard({ d, ar, more, ratio, drivers, onWay, up
   // drivers
   const { drivers: drv, tot: dTot } = driverSummary(drivers ?? []);
 
+  // credit limits (the Credit summary groups, worst first)
+  const cr = credit?.all ? creditTotals(credit.all) : null;
+  const crAsAt = credit?.data?.as_at;
+
   // money on its way
   const customers = new Set(rows.map((r) => r.customer_no));
   const groups = onWayGroups(onWay ?? [], customers);
@@ -75,6 +80,11 @@ export async function downloadDashboard({ d, ar, more, ratio, drivers, onWay, up
       { label: `Net receivable ÷ monthly sales (${band(rNow.pct == null ? null : Number(rNow.pct))})`, pct: rNow.pct == null ? null : Number(rNow.pct), strong: true,
         basis: rNow.pct == null ? '' : `≈ ${Math.round((Number(rNow.pct) * 30) / 100)} days of sales overdue and unpaid. Good ≤ 15%, Watch 15–30%, Behind > 30%` },
     ] }] : []),
+    ...(cr ? [{ title: `Credit limits (customers who owe, against their credit limit, as at ${dmy(crAsAt)})`, lines: [
+      ...cr.g.map((x) => ({ label: `${x.label} (${x.n} customer${x.n === 1 ? '' : 's'})`, amount: x.owed, pct: x.lim > 0 ? pct(x.owed, x.lim) : null, indent: true,
+        basis: `Owed; % = of their credit limits, LKR ${Math.round(x.lim).toLocaleString('en-US')}. Overdue LKR ${Math.round(x.overdue).toLocaleString('en-US')}` })),
+      { label: `Owed above the credit limits (${cr.overN} of ${cr.total} customers)`, amount: cr.overBy, strong: true, basis: 'Exceeded - no credit allowed and Exceeded: what they owe above their limits (see the Credit limits sheet)' },
+    ] }] : []),
     { title: 'Driver collections (cheques still with the drivers)', lines: [
       ...DRIVER_PARTS.map(([st, l]) => ({ label: l, amount: dTot[st].amount, pct: pct(dTot[st].amount, dTot.total), indent: true, basis: `${dTot[st].n} cheque collection(s)` })),
       { label: 'Total with the drivers', amount: dTot.total, pct: 100, strong: true, basis: `${dTot.n} cheque collection(s), ${drv.length} driver(s)` },
@@ -101,6 +111,28 @@ export async function downloadDashboard({ d, ar, more, ratio, drivers, onWay, up
       rows: pw.map((w) => [day(w.from), day(w.to), n(w.n), n(w.amount), n(w.hit_amount), pct(n(w.hit_amount), n(w.amount)), n(w.today_amount ?? w.hit_amount), pct(n(w.today_amount ?? w.hit_amount), n(w.amount))]),
       total: [null, null, pTot.n, pTot.amount, pTot.hit, pct(pTot.hit, pTot.amount), pTot.today, pct(pTot.today, pTot.amount)],
       note: 'Every promise counts in the week of its promised date. Kept on time = paid in full on or before the promised date; paid by today = paid in full by today, however late. Customers hidden from AR follow-up are left out.' }));
+  }
+
+  // credit limits: each group, then its customers (worst first, as on Credit limits → Credit summary)
+  if (cr) {
+    const cRows = [];
+    for (const x of cr.g) {
+      const list = credit.all.filter((y) => y.status === x.k);
+      if (!list.length) continue;
+      cRows.push({ group: `${x.label} · ${x.n} customer${x.n === 1 ? '' : 's'}` });
+      for (const y of list) {
+        cRows.push([y.r.customer_no, y.r.name, y.r.type ?? '', y.r.grade ?? '', y.lim, y.from === 'Approved' ? 'Approved' : 'Recommended', y.owed, y.overdue,
+          y.used == null ? null : 100 * y.used, y.lim - y.owed]);
+      }
+      cRows.push({ sub: `${x.label} total`, values: [null, null, null, null, x.lim, null, x.owed, x.overdue, x.lim > 0 ? pct(x.owed, x.lim) : null, x.lim - x.owed] });
+    }
+    const all = credit.all; const tl = all.reduce((a, y) => a + y.lim, 0); const to = all.reduce((a, y) => a + y.owed, 0);
+    sheets.push(boardTable({ name: 'Credit limits', title: 'Credit limits: customers who owe, against their credit limit', sub: `${sub} · ledger as at ${dmy(crAsAt)}`,
+      cols: [['Customer no.', 'text', 11], ['Customer', 'text', 32], ['Type', 'text', 10], ['Grade', 'text', 7], ['Credit limit', 'money', 14], ['Limit from', 'text', 12],
+        ['Owed', 'money', 15], ['Overdue', 'money', 15], ['% of limit used', 'pct', 11], ['Headroom / (over)', 'money', 15]],
+      rows: cRows, total: [null, null, null, null, tl, null, to, all.reduce((a, y) => a + y.overdue, 0), tl > 0 ? pct(to, tl) : null, tl - to],
+      note: 'Credit limit = the limit approved in the app, otherwise the recommended one. Exceeded - no credit allowed = a limit of 0 and something owed. '
+        + `About to exceed = owing ${Math.round(n(credit.data?.settings?.warn_pct ?? 0.8) * 100)}% of the limit or more. The same as Credit limits → Credit summary.` }));
   }
 
   // drivers: by driver, then every receipt

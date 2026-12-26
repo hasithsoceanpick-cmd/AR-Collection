@@ -2216,3 +2216,55 @@ th[aria-sort="ascending"] .fu-sort-mark, th[aria-sort="descending"] .fu-sort-mar
 .ol-tables .table-wrap { margin: 0; }
 .cl-type { display: inline-flex; gap: 0.4rem; align-items: center; margin-top: 0.25rem; }
 .cl-type select { padding: 0.2rem 0.4rem; }
+
+/* 080: dashboard — Credit limits tile under the week and drivers tiles */
+.db-right { flex: 2 1 39rem; min-width: 0; display: flex; flex-direction: column; gap: 1.25rem; }
+.db-right-top { display: flex; flex-wrap: wrap; gap: 1.25rem; align-items: stretch; }
+.db-right-top > .dash-tile { flex: 1 1 18rem; min-width: 0; max-width: none; margin-top: 0; }
+.db-credit { flex: 1 1 auto; max-width: none; margin-top: 0; border-top: 4px solid var(--red); }
+.db-credit .db-hero-head { margin-bottom: 0.5rem; }
+.db-credit .db-pct strong small { font-size: 1rem; color: var(--muted); font-weight: 700; }
+.dbc-big { margin: 0.2rem 0 0; font-size: 1.9rem; font-weight: 800; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; }
+.dbc-big .dash-cur { font-size: 1.1rem; }
+.dbc-big > span:last-child { font-size: 0.8125rem; font-weight: 400; color: var(--muted); }
+.db-credit .db-pct strong { font-size: 1.9rem; }
+/* 081: one line per group, worst first */
+.dbc-table { width: 100%; border-collapse: collapse; margin: 0.25rem 0 0.6rem; font-variant-numeric: tabular-nums; }
+.dbc-table th { font-size: 0.75rem; font-weight: 700; color: var(--muted); text-align: left; padding: 0 0.6rem 0.4rem; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+.dbc-table td { padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--rule); font-size: 0.9375rem; white-space: nowrap; }
+.dbc-table th:first-child, .dbc-table td:first-child { padding-left: 0; }
+.dbc-table th:last-child, .dbc-table td:last-child { padding-right: 0; }
+.dbc-table .num { text-align: right; }
+.dbc-table td.strong { font-weight: 700; color: var(--ink); }
+.dbc-table tbody tr { cursor: pointer; }
+.dbc-table tbody tr:hover td { background: #EEF2FA; }
+.dbc-table tfoot td { font-weight: 700; border-bottom: 0; border-top: 2px solid var(--ink); }
+.dbc-table td.dbc-bad { color: var(--red); font-weight: 700; }
+.dbc-table td.dbc-ok { color: var(--leaf-ink); font-weight: 700; }
+.dbc-cat { text-decoration: none; }
+.dbc-cat:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; border-radius: 999px; }
+.dbc-short, .dbc-sub { display: none; }
+@media (max-width: 600px) {
+  .dbc-long { display: none; }
+  .dbc-short { display: inline; }
+  .dbc-sub { display: block; font-size: 0.75rem; color: var(--muted); margin: 0.15rem 0 0 0.5rem; }
+  .dbc-table th:nth-child(2), .dbc-table td:nth-child(2), .dbc-table th:nth-child(4), .dbc-table td:nth-child(4),
+  .dbc-table th:nth-child(6), .dbc-table td:nth-child(6) { display: none; }
+  .dbc-table td { font-size: 0.875rem; padding: 0.45rem 0.4rem; }
+  .dbc-table .cs-pill { font-size: 0.75rem; }
+  .dbc-table tfoot td:first-child::after { content: " (" attr(data-n) ")"; }
+}
+.dbc-foot { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.25rem 1rem; }
+@media print {
+  body.print-dash .db-right { flex: 2 1 0; }
+  body.print-dash .db-right-top { flex-wrap: nowrap; gap: 8pt; }
+  body.print-dash .db-right-top > .dash-tile { flex: 1 1 0; }
+  body.print-dash .db-right { gap: 8pt; }
+  body.print-dash .db-credit { margin-top: 0 !important; }
+  body.print-dash .db-credit .db-hero-head { margin-bottom: 2pt; }
+  body.print-dash .dbc-big, body.print-dash .db-credit .db-pct strong { font-size: 1.5rem; }
+  body.print-dash .dbc-table { margin: 0 0 2pt; }
+  body.print-dash .dbc-table td { padding: 2.5pt 4pt; }
+  body.print-dash .dbc-table .cs-pill { padding: 0 0.4rem; }
+  body.print-dash .dbc-foot .muted { display: none; }
+}

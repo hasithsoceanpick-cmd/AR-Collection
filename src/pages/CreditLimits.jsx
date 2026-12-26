@@ -5,6 +5,7 @@ import { lkr } from '../lib/format';
 import { dmy, dmyTime } from '../lib/followup';
 import { PALETTE } from '../lib/analysis';
 import { Lines } from '../components/Charts';
+import { STATUS, summarise, limitOf } from '../lib/creditSummary';
 
 // 077: Credit limits — Finance Admins only. The calculator from "Credit Limit Calculator.xlsx", worked out on the
 // app's BC customer ledger: a recommended limit for every local customer, the workings for one, and approval.
@@ -36,7 +37,6 @@ export const SETTINGS = [
 const scaled = (k, v) => { const e = SETTINGS.find(([x]) => x === k); const f = e?.[4] ?? 1; return v == null || v === '' ? '' : Math.round(Number(v) * f * 1e6) / 1e6; };
 const TYPES = [['Trade', 'Trade'], ['Retail', 'Retail'], ['One-off', 'One-off'], ['No sales', 'No sales'], ['', 'All']];
 const SHOW = [['', 'Everyone'], ['review', 'To approve'], ['approved', 'Approved'], ['hold', 'On hold'], ['over', 'Over the limit'], ['bc', 'Differs from BC']];
-const limitOf = (r) => (r.approved != null ? n(r.approved) : n(r.recommended));
 const state = (r) => (r.approved == null ? 'none' : Math.abs(n(r.approved) - n(r.recommended)) < 0.5 ? 'same' : 'differs');
 const isOver = (r) => limitOf(r) > 0 && n(r.owed) > limitOf(r) + 0.005;
 const bcDiffers = (r) => r.approved != null && Math.abs(n(r.bc_limit) - n(r.approved)) >= 0.5;
@@ -165,15 +165,16 @@ export default function CreditLimits() {
       {short && <p className="warn-text small">The uploaded ledger starts on {dmy(data.ledger_from)}, so the first months are missing: sales and days to pay cover less than 12 months.</p>}
 
       <div className="tabs cl-views" role="tablist" aria-label="View">
-        <button type="button" role="tab" aria-selected={view === 'list'} className={`tab${view === 'list' ? ' on' : ''}`} onClick={() => set({ v: null })}>Customers and limits</button>
+        <button type="button" role="tab" aria-selected={view === 'list'} className={`tab${view === 'list' ? ' on' : ''}`} onClick={() => set({ v: null, g: null })}>Customers and limits</button>
         {[['summary', 'Credit summary'], ['grade', 'By grade'], ['over', 'Over limit']].map(([k, l]) => (
-          <button key={k} type="button" role="tab" aria-selected={view === k} className={`tab${view === k ? ' on' : ''}`} onClick={() => set({ v: k })}>{l}</button>
+          <button key={k} type="button" role="tab" aria-selected={view === k} className={`tab${view === k ? ' on' : ''}`} onClick={() => set({ v: k, g: null })}>{l}</button>
         ))}
       </div>
 
       <Settings cfg={cfg} saved={data.saved} savedBy={data.saved_by} savedAt={data.saved_at} trying={trying} setTrying={setTrying} onSaved={() => { setTrying(null); load(); }} />
 
-      {view === 'summary' ? <Summary rows={rows} cfg={cfg} asAt={data.as_at} onOpen={(c) => set({ c })} />
+      {view === 'summary' ? <Summary rows={rows} cfg={cfg} asAt={data.as_at} onOpen={(c) => set({ c })}
+        only={STATUS.some(([k]) => k === params.get('g')) ? params.get('g') : ''} setOnly={(g) => set({ g })} />
         : view === 'grade' ? <ByGrade rows={rows} cfg={cfg} asAt={data.as_at} onOpen={(c) => set({ c })} />
           : view === 'over' ? <OverLimit rows={rows} cfg={cfg} asAt={data.as_at} onOpen={(c) => set({ c })} /> : <>
       <div className="kpis cl-kpis">
@@ -257,18 +258,9 @@ export default function CreditLimits() {
 // ---------------------------------------------------------------------------------------------------------------
 // The Credit Summary, as in the workbook: customers with an unpaid balance against their credit limit
 // (the limit approved in the app, otherwise the recommended one), worst first.
-export const STATUS = [
-  ['exceeded', 'Exceeded'], ['nocredit', 'Exceeded - no credit allowed'], ['about', 'About to exceed'], ['within', 'Within limit'],
-];
-export function summarise(rows, warn) {
-  return rows.filter((r) => n(r.owed) > 1).map((r, i) => {
-    const lim = limitOf(r); const owed = n(r.owed);
-    const status = lim <= 0 ? 'nocredit' : owed > lim + 0.005 ? 'exceeded' : owed >= warn * lim ? 'about' : 'within';
-    return { r, i, lim, owed, overdue: n(r.overdue), used: lim > 0 ? owed / lim : null, status, from: r.approved != null ? 'Approved' : 'Recommended' };
-  }).sort((a, b) => ((b.used ?? 1e9) - (a.used ?? 1e9)) || (a.i - b.i));
-}
-function Summary({ rows, cfg, asAt, onOpen }) {
-  const [only, setOnly] = useState('');
+export { STATUS, summarise };
+// the group shown comes from the address (?g=), so the dashboard can open one
+function Summary({ rows, cfg, asAt, onOpen, only, setOnly }) {
   const [q, setQ] = useState('');
   const warn = Number(cfg.warn_pct ?? 0.8);
   const all = useMemo(() => summarise(rows, warn), [rows, warn]);

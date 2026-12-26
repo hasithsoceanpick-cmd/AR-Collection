@@ -217,8 +217,9 @@ export async function buildCreditWorkbook(tpl, wb, opts = {}) {
     const out = spillXml(sp, vals, tok); SP[sp.key] = out.bottom; SP[`${sp.key}F`] = out.end;
     await put('Credit Summary', (xml) => {
       let x = tok(xml).replace('@WARN@', num(warn)).replace(`@@ROWS:Credit Summary@@`, out.xml);
-      STATUS.forEach((st, k) => {
-        const l = list.filter((y) => y.status === st); const r = 8 + k;
+      // the group rows 8-11, matched by their label (the template's order: no credit allowed first)
+      [8, 9, 10, 11].forEach((r) => {
+        const st = cellText(x, `A${r}`); const l = list.filter((y) => y.status === st);
         x = setCache(x, `C${r}`, l.length); x = setCache(x, `F${r}`, sum(l, (y) => y.lim));
         x = setCache(x, `G${r}`, sum(l, (y) => y.owed)); x = setCache(x, `H${r}`, sum(l, (y) => y.overdue));
       });

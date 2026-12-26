@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { rpc, db, COLLECTION_SELECT } from '../lib/supabase';
 import DashDrivers from '../components/DashDrivers';
 import DashOnWay from '../components/DashOnWay';
+import DashCredit from '../components/DashCredit';
+import { summarise } from '../lib/creditSummary';
 import { lkr, fmtDay } from '../lib/format';
 import { BASIS, BasisSwitch, usePromiseBasis } from '../components/PromiseBasis';
 
@@ -365,6 +367,14 @@ export default function Dashboard() {
   useEffect(() => { rpc('cc_ar_worklist', { p_as_at: null }).then(setAr).catch(() => setAr({ rows: [] })); }, []);
   useEffect(() => { rpc('cc_dashboard_ratio').then((x) => { if (x) setRatio(x); else setRatioFailed(true); }).catch(() => setRatioFailed(true)); }, []);
   useEffect(() => { rpc('cc_dashboard_more').then((m) => { if (m) setMore(m); else setMoreFailed(true); }).catch(() => setMoreFailed(true)); }, []);
+  // credit limits: the Credit summary groups (as on Credit limits → Credit summary)
+  const [credit, setCredit] = useState(null);
+  const [creditError, setCreditError] = useState('');
+  useEffect(() => {
+    rpc('cc_credit_limits', { p_as_at: null, p_settings: null })
+      .then((x) => setCredit({ data: x, all: summarise(x?.rows ?? [], Number(x?.settings?.warn_pct ?? 0.8)) }))
+      .catch((e) => setCreditError(e.message.includes('cc_credit_limits') ? 'Credit limits show here once the 077 update has been run in the database.' : e.message));
+  }, []);
   // cheques still with the drivers
   const [drivers, setDrivers] = useState(null);
   const [driversError, setDriversError] = useState('');
@@ -403,7 +413,7 @@ export default function Dashboard() {
     try {
       const [items, uploads] = await Promise.all([loadOnWay(), rpc('cc_bc_upload_dates').catch(() => [])]);
       const { downloadDashboard } = await import('../lib/dashboardExcel');
-      await downloadDashboard({ d, ar, more, ratio, drivers, onWay: items, uploads });
+      await downloadDashboard({ d, ar, more, ratio, drivers, onWay: items, uploads, credit });
       setXl({ busy: false, error: '' });
     } catch (e) { setXl({ busy: false, error: `Couldn't make the Excel file: ${e.message}` }); }
   };
@@ -443,6 +453,8 @@ export default function Dashboard() {
 
       <div className="db-grid">
       <Receivables w={ar} more={more} showWay={showWay} toggleWay={() => { setShowWay((v) => !v); loadOnWay(); }} />
+      <div className="db-right">
+      <div className="db-right-top">
       <div className="dash-tile db-hero">
         <div className="db-hero-head">
           <div>
@@ -464,6 +476,9 @@ export default function Dashboard() {
         <p className="muted small">Average of the last 13 full weeks, {range(d.from, d.to)}; it moves forward every Monday.</p>
       </div>
       <DashDrivers rows={drivers} error={driversError} short={short} />
+      </div>
+      <DashCredit data={credit?.data} all={credit?.all} error={creditError} />
+      </div>
       </div>
       {showWay && ar && (
         <div className="dash-tile db-onway-tile">
