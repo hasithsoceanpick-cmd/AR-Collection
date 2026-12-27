@@ -32,7 +32,11 @@ export default function InvoicePicker({ customerNo, selected, onChange, snapshot
 
   const sel = useMemo(() => new Set(selected), [selected]);
   const amt = (r) => Number(r.available);
-  const total = (rows ?? []).filter((r) => sel.has(r.document_no)).reduce((s, r) => s + amt(r), 0);
+  // invoices in another currency (indirect exports) are shown and totalled in their own currency
+  const curOf = (r) => (r.fx_currency || (r.currency_code && String(r.currency_code).toUpperCase() !== 'LKR' ? String(r.currency_code).toUpperCase() : 'LKR'));
+  const selTotals = Object.entries((rows ?? []).filter((r) => sel.has(r.document_no))
+    .reduce((m, r) => { m[curOf(r)] = (m[curOf(r)] ?? 0) + amt(r); return m; }, {}));
+  const foreignPicked = selTotals.map(([k]) => k).find((k) => k !== 'LKR');
   const today = todayISO();
 
   function emit(next) {
@@ -55,8 +59,9 @@ export default function InvoicePicker({ customerNo, selected, onChange, snapshot
     <div className="invoices">
       <div className="inv-head">
         <label className="check"><input type="checkbox" checked={sel.size === rows.length} onChange={toggleAll} /> Select all</label>
-        <span className="num">Selected: LKR {lkr(total)}</span>
+        <span className="num">Selected: {selTotals.map(([k, v]) => `${k} ${lkr(v)}`).join(' + ') || 'LKR 0.00'}</span>
       </div>
+      {foreignPicked && <p className="hint small pad">{foreignPicked} invoices: enter the LKR the customer paid as the amount. Finance sets the exchange rate and the {foreignPicked} and LKR set off on each invoice.</p>}
       <ul>
         {rows.map((r) => {
           const on = sel.has(r.document_no);

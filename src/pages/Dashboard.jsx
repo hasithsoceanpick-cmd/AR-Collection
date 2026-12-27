@@ -4,6 +4,7 @@ import { rpc, db, COLLECTION_SELECT } from '../lib/supabase';
 import DashDrivers from '../components/DashDrivers';
 import DashOnWay from '../components/DashOnWay';
 import DashCredit from '../components/DashCredit';
+import DashDrill, { arFigures } from '../components/DashDrill';
 import { summarise } from '../lib/creditSummary';
 import { lkr, fmtDay } from '../lib/format';
 import { BASIS, BasisSwitch, usePromiseBasis } from '../components/PromiseBasis';
@@ -89,17 +90,16 @@ function WeekBar({ w, scale, avg, big = false }) {
 // Overdue on AR follow-up as one bar that adds up to the overdue total: still to chase (red), money on its way (blue),
 // unapplied credits and disputed invoices (amber), and money in the bank nobody has matched to a customer yet
 // (striped purple). Net receivable = overdue less that unidentified money.
-function Receivables({ w, more, showWay, toggleWay }) {
+// a figure that opens "where it comes from"
+const Fig = ({ onClick, title, className = '', children }) => (
+  <button type="button" className={`db-fig ${className}`} title={title} onClick={onClick}>{children}</button>
+);
+
+function Receivables({ w, more, showWay, toggleWay, onDrill }) {
   if (!w) return <div className="dash-tile db-ar"><p className="muted small">Loading the overdue figures…</p></div>;
   const rows = w.rows ?? [];
-  const sum = (k) => rows.reduce((a, r) => a + n(r[k]), 0);
-  const overdue = sum('overdue'); const net = sum('net'); const onWay = sum('on_way');
-  const other = Math.max(0, overdue - net - onWay);
-  const u = more?.unidentified;
-  const unid = n(u?.amount);
-  const unidIn = Math.min(unid, net);          // the part of it the bar can show: never more than what's left to chase
-  const chase = net - unidIn;
-  const netRecv = Math.max(0, overdue - unid);
+  // unidIn: the part of the money not identified the bar can show: never more than what's left to chase
+  const { overdue, onWay, other, u, unid, unidIn, chase, netRecv } = arFigures(w, more);
   const receipts = rows.reduce((a, r) => a + n(r.on_way_n), 0);
   const parts = [['chase', 'Still to chase', chase, 'chase'], ['on_way', 'Money on its way', onWay, 'way'],
     ['other', 'Credits and disputes', other, 'other'], ['unid', 'Received, not identified', unidIn, 'unidr']];
@@ -110,15 +110,15 @@ function Receivables({ w, more, showWay, toggleWay }) {
       <div className="db-hero-head">
         <div>
           <p className="dash-label">Net receivable <span className="muted small">(overdue, {rows.length} customer{rows.length === 1 ? '' : 's'})</span></p>
-          <p className="db-big" title={`LKR ${lkr(netRecv)}`}><span className="dash-cur">LKR</span> {short(netRecv)}</p>
+          <Fig className="db-big" title={`LKR ${lkr(netRecv)}: see where it comes from`} onClick={() => onDrill({ kind: 'cust', key: 'overdue', mode: 'netrecv' })}><span className="dash-cur">LKR</span> {short(netRecv)}</Fig>
         </div>
         <div className="db-pct low">
-          <strong title={`LKR ${lkr(chase)}`}>{short(chase)}</strong>
+          <Fig title={`LKR ${lkr(chase)}: see where it comes from`} onClick={() => onDrill({ kind: 'cust', key: 'net', mode: 'chase' })}><strong>{short(chase)}</strong></Fig>
           <span>still to chase{chasePct != null ? ` · ${chasePct}% of overdue` : ''}</span>
         </div>
       </div>
-      <p className="muted small db-sub">Overdue <strong title={`LKR ${lkr(overdue)}`}>{short(overdue)}</strong>
-        {u ? <> less <strong title={`LKR ${lkr(unid)}`}>{short(unid)}</strong> received but not identified yet</> : null}</p>
+      <p className="muted small db-sub">Overdue <Fig title={`LKR ${lkr(overdue)}`} onClick={() => onDrill({ kind: 'cust', key: 'overdue', mode: 'overdue' })}><strong>{short(overdue)}</strong></Fig>
+        {u ? <> less <Fig title={`LKR ${lkr(unid)}`} onClick={() => onDrill({ kind: 'unid' })}><strong>{short(unid)}</strong></Fig> received but not identified yet</> : null}</p>
       <div className="db-track big" title={parts.map(([, l, v]) => `${l}: LKR ${lkr(v)}`).join('\n')}>
         {parts.map(([k, , v, c]) => (v > 0 ? <span key={k} className={`db-seg ${c}`} style={{ width: w100(v) }} /> : null))}
       </div>
@@ -130,7 +130,11 @@ function Receivables({ w, more, showWay, toggleWay }) {
       )}
       <ul className="db-legend db-legend-ar">
         {parts.map(([k, l, v, c]) => (k === 'unid' && !u ? null
-          : <li key={k}><i className={`db-dot ${c}`} />{l} <strong title={`LKR ${lkr(k === 'unid' ? unid : v)}`}>{short(k === 'unid' ? unid : v)}</strong></li>))}
+          : (
+            <li key={k}><Fig title={`LKR ${lkr(k === 'unid' ? unid : v)}: see where it comes from`} onClick={() => (k === 'on_way' ? toggleWay(true)
+              : onDrill(k === 'unid' ? { kind: 'unid' } : k === 'other' ? { kind: 'cust', key: 'other', mode: 'other' } : { kind: 'cust', key: 'net', mode: 'chase' }))}>
+              <i className={`db-dot ${c}`} />{l} <strong>{short(k === 'unid' ? unid : v)}</strong></Fig></li>
+          )))}
       </ul>
       <p className="muted small">
         Money on its way: {receipts} receipt{receipts === 1 ? '' : 's'} in the app not in BC yet, parked transfers, card, cash and PayHere.
@@ -139,7 +143,7 @@ function Receivables({ w, more, showWay, toggleWay }) {
         {unid > unidIn + 0.005 && <> {short(unid - unidIn)} of it is more than what's left to chase, so some of it must be for other invoices.</>}
         {' '}<Link to="/followup">Open AR follow-up</Link>
       </p>
-      <button type="button" className="btn small" aria-expanded={showWay} onClick={toggleWay}>
+      <button type="button" className="btn small" aria-expanded={showWay} onClick={() => toggleWay()}>
         {showWay ? 'Hide' : 'Show'} what&apos;s in money on its way ({short(onWay)})</button>
     </div>
   );
@@ -391,6 +395,22 @@ export default function Dashboard() {
     return rpc('cc_dashboard_on_way').then((x) => { setOnWayItems(x ?? []); return x ?? []; })
       .catch((e) => { setOnWayError(e.message.includes('cc_dashboard_on_way') ? 'This shows once the 075 update has been run in the database.' : e.message); return []; });
   }, [onWayItems]);
+  // "where it comes from": clicking a figure opens the items behind it, under the top tiles
+  const [drill, setDrill] = useState(null);
+  const [drillItems, setDrillItems] = useState(null);
+  const [drillError, setDrillError] = useState('');
+  const drillRef = useRef(null);
+  const openDrill = useCallback((x) => {
+    setDrill(x); setDrillItems(null); setDrillError('');
+    if (x.kind !== 'cust') {
+      rpc('cc_dashboard_items', x.kind === 'unid' ? { p_kind: 'unidentified' } : { p_kind: 'collected', p_from: x.from ?? null, p_to: x.to ?? null })
+        .then((items) => setDrillItems(items ?? []))
+        .catch((e) => setDrillError(e.message.includes('cc_dashboard_items') ? 'This list shows once the 083 update has been run in the database.' : e.message));
+    }
+    setTimeout(() => drillRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 60);
+  }, []);
+  const wayRef = useRef(null);
+  const weeksRef = useRef(null);
   // the dashboard as an Excel workbook, or the graphs as a PDF (the browser's print → Save as PDF, A4 landscape)
   const [xl, setXl] = useState({ busy: false, error: '' });
   const dlRef = useRef(null);
@@ -452,14 +472,16 @@ export default function Dashboard() {
       {showUploads && <BcUploads />}
 
       <div className="db-grid">
-      <Receivables w={ar} more={more} showWay={showWay} toggleWay={() => { setShowWay((v) => !v); loadOnWay(); }} />
+      <Receivables w={ar} more={more} showWay={showWay} onDrill={openDrill}
+        toggleWay={(open) => { setShowWay((v) => (open === true ? true : !v)); loadOnWay(); if (open === true) setTimeout(() => wayRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 60); }} />
       <div className="db-right">
       <div className="db-right-top">
       <div className="dash-tile db-hero">
         <div className="db-hero-head">
           <div>
             <p className="dash-label">This week so far <span className="muted small">({range(now.from, now.to)})</span></p>
-            <p className="db-big" title={`LKR ${lkr(nowW.total)}`}><span className="dash-cur">LKR</span> {short(nowW.total)}</p>
+            <Fig className="db-big" title={`LKR ${lkr(nowW.total)}: see where it comes from`}
+              onClick={() => openDrill({ kind: 'week', k: 'all', from: now.from, to: now.to, title: `This week so far LKR ${short(nowW.total)} (${range(now.from, now.to)})` })}><span className="dash-cur">LKR</span> {short(nowW.total)}</Fig>
           </div>
           <div className={`db-pct ${tone}`}>
             <strong>{prog == null ? '–' : `${prog}%`}</strong>
@@ -468,10 +490,14 @@ export default function Dashboard() {
         </div>
         <WeekBar w={nowW} scale={heroScale} avg={avg} big />
         <div className="db-avg-label" style={{ paddingLeft: `min(calc(${(100 * avg) / heroScale}% - 4.5rem), calc(100% - 9rem))` }}>
-          <span title={`LKR ${lkr(avg)}`}>Average LKR {short(avg)} a week</span>
+          <Fig title={`LKR ${lkr(avg)}: see the 13 weeks`} onClick={() => { if (!showWeeks) toggleWeeks(); setTimeout(() => weeksRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 60); }}>Average LKR {short(avg)} a week</Fig>
         </div>
         <ul className="db-legend">
-          {PARTS.map(([k, l, c]) => <li key={k}><i className={`db-dot ${c}`} />{l} <strong title={`LKR ${lkr(nowW[k])}`}>{short(nowW[k])}</strong></li>)}
+          {PARTS.map(([k, l, c]) => (
+            <li key={k}><Fig title={`LKR ${lkr(nowW[k])}: see where it comes from`}
+              onClick={() => openDrill({ kind: 'week', k, from: now.from, to: now.to, title: `This week so far, ${l.toLowerCase()} LKR ${short(nowW[k])} (${range(now.from, now.to)})` })}>
+              <i className={`db-dot ${c}`} />{l} <strong>{short(nowW[k])}</strong></Fig></li>
+          ))}
         </ul>
         <p className="muted small">Average of the last 13 full weeks, {range(d.from, d.to)}; it moves forward every Monday.</p>
       </div>
@@ -480,8 +506,11 @@ export default function Dashboard() {
       <DashCredit data={credit?.data} all={credit?.all} error={creditError} />
       </div>
       </div>
+      <div ref={drillRef} className="db-drill-anchor">
+        <DashDrill drill={drill} f={arFigures(ar, more)} items={drillItems} error={drillError} onClose={() => setDrill(null)} onDrill={openDrill} short={short} />
+      </div>
       {showWay && ar && (
-        <div className="dash-tile db-onway-tile">
+        <div className="dash-tile db-onway-tile" ref={wayRef}>
           <DashOnWay items={onWayItems} error={onWayError} customers={new Set((ar.rows ?? []).map((r) => r.customer_no))}
             tileTotal={(ar.rows ?? []).reduce((a, r) => a + n(r.on_way), 0)} />
           <button type="button" className="btn small" onClick={() => setShowWay(false)}>Hide</button>
@@ -502,7 +531,7 @@ export default function Dashboard() {
       <button type="button" className="btn small db-toggle" aria-expanded={showWeeks} onClick={toggleWeeks}>
         {showWeeks ? 'Hide the last 13 weeks' : 'Show the last 13 weeks'}</button>
       {showWeeks && (
-      <div className="dash-tile db-weeks">
+      <div className="dash-tile db-weeks" ref={weeksRef}>
         <div className="db-weeks-head">
           <h2>The last 13 weeks</h2>
           <ul className="db-legend">
@@ -515,13 +544,14 @@ export default function Dashboard() {
             <li key={w.from} className="db-row">
               <span className="db-wk">{range(w.from, w.to)}</span>
               <WeekBar w={w} scale={weekScale} avg={avg} />
-              <span className="db-tot" title={`LKR ${lkr(w.total)}`}>{short(w.total)}{n(w.unidentified) > 0 && <small className="unid-t" title={`Not identified LKR ${lkr(w.unidentified)}`}> · {short(w.unidentified)} ?</small>}</span>
+              <span className="db-tot"><Fig title={`LKR ${lkr(w.total)}: see where it comes from`} onClick={() => openDrill({ kind: 'week', k: 'all', from: w.from, to: w.to, title: `Week ${range(w.from, w.to)}: LKR ${short(w.total)}` })}>{short(w.total)}</Fig>
+                {n(w.unidentified) > 0 && <Fig className="unid-t" title={`Not identified LKR ${lkr(w.unidentified)}: see the credits`} onClick={() => openDrill({ kind: 'week', k: 'unidentified', from: w.from, to: w.to, title: `Week ${range(w.from, w.to)}, not identified: LKR ${short(w.unidentified)}` })}><small> · {short(w.unidentified)} ?</small></Fig>}</span>
             </li>
           ))}
         </ol>
         <p className="dash-split small">
           Over the 13 weeks: LKR {short(t.total)} collected, of which {short(t.unidentified)}{unidPct != null ? ` (${unidPct}%)` : ''} not identified yet.
-          Point at a bar for the exact amounts.
+          Point at a bar for the exact amounts; click a week's amount to see what it is made of.
         </p>
       </div>
       )}

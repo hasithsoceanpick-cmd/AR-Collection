@@ -18,7 +18,7 @@ import {
   RejectPanel, ResubmitPanel, ChequeReadyPanel, DeleteAskedPanel, REJECTABLE, ParkedMatchPanel, SendBackPanel, canSendBack, ReopenCancelledPanel, canReopenCancelled, RecordAgain,
 } from './actions';
 import { useCardDraft, CardFacts, CardSetOffPanel, CardReviewPanel, CardReopenPanel } from './cardActions';
-import { ReceiptCurrency } from '../components/Currency';
+import { ReceiptCurrency, invCurrency, invOpen } from '../components/Currency';
 
 export default function Detail() {
   const { id } = useParams();
@@ -84,6 +84,13 @@ export default function Detail() {
   const isCheque = c.kind === 'cheque';
   const isDriver = role === 'driver' && (c.driver_id === uid || isAdmin);
   const isFinance = role === 'finance';
+  // the receipt's invoices by currency: USD invoices of an indirect export show in USD (and the LKR set off once
+  // finance has saved the rate), not as LKR
+  const setCurs = [...new Set((c.settlement ?? []).map((s) => invCurrency(s)).filter(Boolean))];
+  const setTotals = Object.entries((c.settlement ?? []).reduce((m, s) => {
+    const k = invCurrency(s) ?? 'LKR'; m[k] = (m[k] ?? 0) + (invCurrency(s) ? invOpen(s) : Number(s.remaining_amount)); return m;
+  }, {}));
+  const setLkrOff = (c.settlement ?? []).filter((s) => s.fx_lkr).reduce((t, s) => t + Number(s.remaining_amount), 0);
   const isCreator = c.created_by === uid || isAdmin;
   const canEdit = isCheque && ((role === 'sales' && isCreator && c.status === 'submitted')
     || (isFinance && ['submitted', 'assigned'].includes(c.status)));
@@ -186,18 +193,22 @@ export default function Detail() {
           {c.settlement?.length > 0 && (
             <div className="table-wrap flat">
               <table className="table">
-                <thead><tr><th>Document</th><th>Type</th><th>Posted</th><th>Due</th><th className="num">Open LKR</th></tr></thead>
+                <thead><tr><th>Document</th><th>Type</th><th>Posted</th><th>Due</th><th className="num">{setCurs.length ? 'Open' : 'Open LKR'}</th></tr></thead>
                 <tbody>
-                  {c.settlement.map((s) => (
-                    <tr key={s.document_no}>
-                      <td>{s.document_no}</td><td>{s.document_type || '—'}</td>
-                      <td>{fmtDate(s.posting_date)}</td><td>{fmtDate(s.due_date)}</td>
-                      <td className="num">{lkr(s.remaining_amount)}</td>
-                    </tr>
-                  ))}
+                  {c.settlement.map((s) => {
+                    const cur = invCurrency(s);
+                    return (
+                      <tr key={s.document_no}>
+                        <td>{s.document_no}</td><td>{s.document_type || '—'}</td>
+                        <td>{fmtDate(s.posting_date)}</td><td>{fmtDate(s.due_date)}</td>
+                        <td className="num">{cur ? <>{cur} {lkr(invOpen(s))}{s.fx_lkr && <div className="muted small">LKR {lkr(s.remaining_amount)} set off</div>}</> : (setCurs.length ? `LKR ${lkr(s.remaining_amount)}` : lkr(s.remaining_amount))}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
                 <tfoot><tr><td colSpan="4">Total of invoices</td>
-                  <td className="num">{lkr(c.settlement.reduce((t, s) => t + Number(s.remaining_amount), 0))}</td></tr></tfoot>
+                  <td className="num">{setTotals.map(([k, v]) => (setCurs.length ? `${k} ${lkr(v)}` : lkr(v))).join(' + ')}
+                    {setLkrOff > 0 && <div className="muted small">LKR {lkr(setLkrOff)} set off</div>}</td></tr></tfoot>
               </table>
             </div>
           )}

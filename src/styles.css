@@ -2277,3 +2277,27 @@ a.dbc-big { display: block; }
 a.db-pct { display: flex; }
 .cs-table th.cs-sorted, .cs-table td.cs-sorted { background: #EEF2FA; }
 .cs-sortnote { color: var(--navy); }
+
+/* 083: USD invoices paid in LKR — both amounts, checked against the rate */
+.fx-edit .fx-in { width: 8.5rem; }
+.fx-edit tr.fx-bad td { background: #FDECEA; }
+.fx-edit tr.fx-err td { color: var(--red); font-size: 0.8125rem; padding-top: 0.15rem; border-top: 0; background: #FDECEA; }
+.fx-edit .fx-in[aria-invalid="true"] { border-color: var(--red); }
+.fx-edit tr.fx-recv th, .fx-edit tr.fx-recv td { font-weight: 400; color: var(--muted); }
+
+/* 083: every dashboard figure opens where it comes from */
+.db-fig { background: none; border: 0; padding: 0; margin: 0; font-family: inherit; color: inherit; text-align: inherit; cursor: pointer; border-radius: 3px; }
+.db-fig:not(.db-big) { font-size: inherit; font-weight: inherit; line-height: inherit; }
+.db-fig:hover, .db-fig:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+.db-fig:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+.db-fig.db-big { display: block; }
+.db-legend .db-fig { display: inline-flex; align-items: center; gap: 0.35rem; }
+.db-drill-anchor { scroll-margin-top: 5rem; }
+.db-drill { margin-top: 1.25rem; max-width: none; border-top: 4px solid var(--navy); }
+.db-drill-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 0.5rem; }
+.db-drill-head h2 { margin: 0; font-size: 1.05rem; }
+.db-drill-t th.on, .db-drill-t td.on { background: #EEF2FA; }
+.db-drill-t td.small { max-width: 28rem; white-space: normal; }
+.db-drill-sum { margin: 0.6rem 0 0.3rem; }
+.db-unid-t { color: var(--red); font-weight: 600; }
+@media print { body.print-dash .db-drill-anchor { display: none; } }
