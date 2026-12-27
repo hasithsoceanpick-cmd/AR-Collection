@@ -32,17 +32,23 @@ export default function DashCredit({ data, all, error }) {
   const { g, overN, overBy, total } = creditTotals(all);
   const sum = (k) => g.reduce((t, x) => t + x[k], 0);
   const warn = Math.round(n(data.settings?.warn_pct ?? 0.8) * 100);
+  // every amount opens the customers it is made of: the Credit summary, filtered to the line's category (none for
+  // the Total line) and sorted by that amount, biggest first, so the list's total is the figure clicked
+  const sumTo = (k, sort) => `/credit-limits?v=summary${k ? `&g=${k}` : ''}${sort ? `&s=${sort}` : ''}`;
+  const Amt = ({ to, title, children }) => (
+    <Link to={to} className="dbc-amt" title={title} onClick={(e) => e.stopPropagation()}>{children}</Link>
+  );
   return (
     <div className="dash-tile db-credit">
       <div className="db-hero-head">
         <div>
           <p className="dash-label" title="Credit limit = the limit approved in the app, otherwise the recommended one">Credit limits <span className="muted small">(customers who owe, against their credit limit, {fmtDay(data.as_at)})</span></p>
-          <p className="dbc-big" title={`LKR ${lkr(overBy)}`}><span className="dash-cur">LKR</span> {short(overBy)} <span>owed above the credit limits</span></p>
+          <Link to="/credit-limits?v=over" className="dbc-amt dbc-big" title={`LKR ${lkr(overBy)}: see the customers over their limit`}><span className="dash-cur">LKR</span> {short(overBy)} <span>owed above the credit limits</span></Link>
         </div>
-        <div className="db-pct low">
+        <Link to="/credit-limits?v=over" className="dbc-amt db-pct low" title="See the customers over their limit">
           <strong>{overN} <small>of {total}</small></strong>
           <span>customers over their limit</span>
-        </div>
+        </Link>
       </div>
       <table className="dbc-table">
         <thead><tr><th>Category</th><th className="num">Customers</th><th className="num">Owed</th><th className="num">Credit limit</th><th className="num"><span className="dbc-long">Over / room left</span><span className="dbc-short">Over / left</span></th><th className="num">Overdue</th></tr></thead>
@@ -55,20 +61,23 @@ export default function DashCredit({ data, all, error }) {
                 title={`${x.label}: ${x.n} customer${x.n === 1 ? '' : 's'}\nOwed LKR ${lkr(x.owed)}\nCredit limits LKR ${lkr(x.lim)}\nOverdue LKR ${lkr(x.overdue)}${x.k === 'about' ? `\n(owing ${warn}% of the limit or more)` : ''}`}>
                 <td><Link to={to} className="dbc-cat" onClick={(e) => e.stopPropagation()}><span className={`cs-pill cs-${x.k}`}><span className="dbc-long">{x.label}</span><span className="dbc-short">{x.k === 'nocredit' ? 'No credit allowed' : x.label}</span></span></Link>
                   <span className="dbc-sub">{x.n} customer{x.n === 1 ? '' : 's'}</span></td>
-                <td className="num">{x.n}</td>
-                <td className="num strong" title={`LKR ${lkr(x.owed)}`}>{short(x.owed)}</td>
-                <td className="num" title={`LKR ${lkr(x.lim)}`}>{short(x.lim)}</td>
-                <td className={`num ${over ? 'dbc-bad' : 'dbc-ok'}`} title={`LKR ${lkr(Math.abs(x.owed - x.lim))}`}>{over ? `${short(x.owed - x.lim)} over` : `${short(x.lim - x.owed)} left`}</td>
-                <td className="num" title={`LKR ${lkr(x.overdue)}`}>{short(x.overdue)}</td>
+                <td className="num"><Amt to={to} title={`${x.n} customer${x.n === 1 ? '' : 's'}`}>{x.n}</Amt></td>
+                <td className="num strong"><Amt to={sumTo(x.k, 'owed')} title={`LKR ${lkr(x.owed)}`}>{short(x.owed)}</Amt></td>
+                <td className="num"><Amt to={sumTo(x.k, 'lim')} title={`LKR ${lkr(x.lim)}`}>{short(x.lim)}</Amt></td>
+                <td className={`num ${over ? 'dbc-bad' : 'dbc-ok'}`}><Amt to={sumTo(x.k, over ? 'over' : 'room')} title={`LKR ${lkr(Math.abs(x.owed - x.lim))}`}>{over ? `${short(x.owed - x.lim)} over` : `${short(x.lim - x.owed)} left`}</Amt></td>
+                <td className="num"><Amt to={sumTo(x.k, 'overdue')} title={`LKR ${lkr(x.overdue)}`}>{short(x.overdue)}</Amt></td>
               </tr>
             );
           })}
         </tbody>
-        <tfoot><tr><td data-n={`${total} customers`}>Total</td><td className="num">{total}</td><td className="num" title={`LKR ${lkr(sum('owed'))}`}>{short(sum('owed'))}</td>
-          <td className="num" title={`LKR ${lkr(sum('lim'))}`}>{short(sum('lim'))}</td><td /><td className="num" title={`LKR ${lkr(sum('overdue'))}`}>{short(sum('overdue'))}</td></tr></tfoot>
+        <tfoot><tr><td data-n={`${total} customers`}>Total</td>
+          <td className="num"><Amt to={sumTo('', '')} title={`${total} customers`}>{total}</Amt></td>
+          <td className="num"><Amt to={sumTo('', 'owed')} title={`LKR ${lkr(sum('owed'))}`}>{short(sum('owed'))}</Amt></td>
+          <td className="num"><Amt to={sumTo('', 'lim')} title={`LKR ${lkr(sum('lim'))}`}>{short(sum('lim'))}</Amt></td><td />
+          <td className="num"><Amt to={sumTo('', 'overdue')} title={`LKR ${lkr(sum('overdue'))}`}>{short(sum('overdue'))}</Amt></td></tr></tfoot>
       </table>
       <div className="dbc-foot">
-        <span className="muted small">Click a line to see its customers. Limit = approved in the app, otherwise recommended.</span>
+        <span className="muted small">Click any figure to see the customers it is made of. Limit = approved in the app, otherwise recommended.</span>
         <Link to="/credit-limits?v=summary" className="small">Open the credit summary</Link>
       </div>
     </div>

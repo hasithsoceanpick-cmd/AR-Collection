@@ -2268,3 +2268,12 @@ th[aria-sort="ascending"] .fu-sort-mark, th[aria-sort="descending"] .fu-sort-mar
   body.print-dash .dbc-table .cs-pill { padding: 0 0.4rem; }
   body.print-dash .dbc-foot .muted { display: none; }
 }
+
+/* 082: every Credit limits figure opens the customers behind it */
+.dbc-amt { color: inherit; text-decoration: none; border-radius: 3px; }
+.dbc-amt:hover, .dbc-amt:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+.dbc-amt:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+a.dbc-big { display: block; }
+a.db-pct { display: flex; }
+.cs-table th.cs-sorted, .cs-table td.cs-sorted { background: #EEF2FA; }
+.cs-sortnote { color: var(--navy); }

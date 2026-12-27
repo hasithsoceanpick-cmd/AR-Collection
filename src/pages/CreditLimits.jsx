@@ -165,16 +165,17 @@ export default function CreditLimits() {
       {short && <p className="warn-text small">The uploaded ledger starts on {dmy(data.ledger_from)}, so the first months are missing: sales and days to pay cover less than 12 months.</p>}
 
       <div className="tabs cl-views" role="tablist" aria-label="View">
-        <button type="button" role="tab" aria-selected={view === 'list'} className={`tab${view === 'list' ? ' on' : ''}`} onClick={() => set({ v: null, g: null })}>Customers and limits</button>
+        <button type="button" role="tab" aria-selected={view === 'list'} className={`tab${view === 'list' ? ' on' : ''}`} onClick={() => set({ v: null, g: null, s: null })}>Customers and limits</button>
         {[['summary', 'Credit summary'], ['grade', 'By grade'], ['over', 'Over limit']].map(([k, l]) => (
-          <button key={k} type="button" role="tab" aria-selected={view === k} className={`tab${view === k ? ' on' : ''}`} onClick={() => set({ v: k, g: null })}>{l}</button>
+          <button key={k} type="button" role="tab" aria-selected={view === k} className={`tab${view === k ? ' on' : ''}`} onClick={() => set({ v: k, g: null, s: null })}>{l}</button>
         ))}
       </div>
 
       <Settings cfg={cfg} saved={data.saved} savedBy={data.saved_by} savedAt={data.saved_at} trying={trying} setTrying={setTrying} onSaved={() => { setTrying(null); load(); }} />
 
       {view === 'summary' ? <Summary rows={rows} cfg={cfg} asAt={data.as_at} onOpen={(c) => set({ c })}
-        only={STATUS.some(([k]) => k === params.get('g')) ? params.get('g') : ''} setOnly={(g) => set({ g })} />
+        only={STATUS.some(([k]) => k === params.get('g')) ? params.get('g') : ''} setOnly={(g) => set({ g })}
+        sort={SUMMARY_SORTS[params.get('s')] ? params.get('s') : ''} setSort={(x) => set({ s: x || null })} />
         : view === 'grade' ? <ByGrade rows={rows} cfg={cfg} asAt={data.as_at} onOpen={(c) => set({ c })} />
           : view === 'over' ? <OverLimit rows={rows} cfg={cfg} asAt={data.as_at} onOpen={(c) => set({ c })} /> : <>
       <div className="kpis cl-kpis">
@@ -259,14 +260,25 @@ export default function CreditLimits() {
 // The Credit Summary, as in the workbook: customers with an unpaid balance against their credit limit
 // (the limit approved in the app, otherwise the recommended one), worst first.
 export { STATUS, summarise };
-// the group shown comes from the address (?g=), so the dashboard can open one
-function Summary({ rows, cfg, asAt, onOpen, only, setOnly }) {
+// the group shown (?g=) and the sort (?s=) come from the address, so a figure on the dashboard can open the
+// customers it is made of, biggest first
+export const SUMMARY_SORTS = {
+  owed: ['owed', (x) => x.owed], lim: ['credit limit', (x) => x.lim], overdue: ['overdue', (x) => x.overdue],
+  over: ['amount over the limit', (x) => x.owed - x.lim], room: ['room left', (x) => x.lim - x.owed],
+};
+function Summary({ rows, cfg, asAt, onOpen, only, setOnly, sort, setSort }) {
   const [q, setQ] = useState('');
   const warn = Number(cfg.warn_pct ?? 0.8);
   const all = useMemo(() => summarise(rows, warn), [rows, warn]);
   const s = q.trim().toLowerCase();
-  const list = all.filter((x) => (!only || x.status === only) && (!s || `${x.r.name} ${x.r.customer_no}`.toLowerCase().includes(s)));
+  const by = SUMMARY_SORTS[sort];
+  const list = all.filter((x) => (!only || x.status === only) && (!s || `${x.r.name} ${x.r.customer_no}`.toLowerCase().includes(s)))
+    .sort(by ? (a, b) => (by[1](b) - by[1](a)) || (a.i - b.i) : () => 0);
   const tot = (l, k) => l.reduce((a, x) => a + n(x[k]), 0);
+  const col = (k) => (sort === k || (k === 'room' && sort === 'over') ? ' cs-sorted' : '');
+  const th = (k, label) => (
+    <button type="button" className="th-sort" onClick={() => setSort(sort === k ? '' : k)} aria-pressed={sort === k}>{label}{sort === k ? ' ▼' : ''}</button>
+  );
   return (
     <div className="cl-summary">
       <p className="muted small">Customers with an unpaid balance on {dmy(asAt)}, against their credit limit: the limit approved here, otherwise the recommended one.
@@ -289,28 +301,32 @@ function Summary({ rows, cfg, asAt, onOpen, only, setOnly }) {
         <input className="search" type="search" placeholder="Search name or number" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the summary" />
         {only && <button type="button" className="link small" onClick={() => setOnly('')}>Show every group</button>}
         <span className="muted small">{list.length} of {all.length} customers</span>
+        {by && <span className="small cs-sortnote">Sorted by {by[0]}, biggest first. <button type="button" className="link small" onClick={() => setSort('')}>Sort by % of limit used</button></span>}
       </div>
       {list.length === 0 ? <div className="empty"><p>No customer matches.</p></div> : (
         <div className="table-wrap"><table className="table cl-table cs-table">
-          <thead><tr><th>Customer</th><th>Grade</th><th className="num">Terms</th><th className="num">Credit limit</th><th className="num">Owed</th>
-            <th className="num">Overdue (past terms)</th><th className="num">Oldest unpaid</th><th className="num">% of limit used</th><th className="num">Headroom / (over)</th><th>Status</th></tr></thead>
+          <thead><tr><th>Customer</th><th>Grade</th><th className="num">Terms</th><th className={`num${col('lim')}`}>{th('lim', 'Credit limit')}</th><th className={`num${col('owed')}`}>{th('owed', 'Owed')}</th>
+            <th className={`num${col('overdue')}`}>{th('overdue', 'Overdue (past terms)')}</th><th className="num">Oldest unpaid</th><th className="num">% of limit used</th>
+            <th className={`num${col('room')}`}><button type="button" className="th-sort" onClick={() => setSort(sort === 'room' ? 'over' : sort === 'over' ? '' : 'room')}
+              aria-pressed={sort === 'room' || sort === 'over'}>Headroom / (over){sort === 'room' ? ' ▼' : sort === 'over' ? ' ▲' : ''}</button></th><th>Status</th></tr></thead>
           <tbody>{list.map((x) => (
             <tr key={x.r.customer_no} className="click" onClick={() => onOpen(x.r.customer_no)}>
               <td><button type="button" className="link cl-name" onClick={(e) => { e.stopPropagation(); onOpen(x.r.customer_no); }}>{x.r.name}</button>
                 <div className="muted small">{x.r.customer_no} · {x.r.type}</div></td>
               <td><Grade g={x.r.grade} /></td>
               <td className="num">{x.r.terms}</td>
-              <td className="num">{x.lim > 0 ? k0(x.lim) : <span className="muted">No credit</span>}<div className="muted small">{x.from === 'Approved' ? 'approved' : 'recommended'}</div></td>
-              <td className="num strong">{k0(x.owed)}</td>
-              <td className={`num${x.overdue > 0.5 ? ' late' : ''}`}>{x.overdue > 0.5 ? k0(x.overdue) : '–'}</td>
+              <td className={`num${col('lim')}`}>{x.lim > 0 ? k0(x.lim) : <span className="muted">No credit</span>}<div className="muted small">{x.from === 'Approved' ? 'approved' : 'recommended'}</div></td>
+              <td className={`num strong${col('owed')}`}>{k0(x.owed)}</td>
+              <td className={`num${x.overdue > 0.5 ? ' late' : ''}${col('overdue')}`}>{x.overdue > 0.5 ? k0(x.overdue) : '–'}</td>
               <td className={`num${n(x.r.oldest) > n(cfg.hold_days) ? ' late' : ''}`}>{x.r.oldest == null ? '–' : `${x.r.oldest} days`}</td>
               <td className="num">{x.used == null ? 'n/a' : `${Math.round(x.used * 100)}%`}</td>
-              <td className={`num${x.lim - x.owed < 0 ? ' late' : ''}`}>{x.lim - x.owed < 0 ? `(${k0(x.owed - x.lim)})` : k0(x.lim - x.owed)}</td>
+              <td className={`num${x.lim - x.owed < 0 ? ' late' : ''}${col('room')}`}>{x.lim - x.owed < 0 ? `(${k0(x.owed - x.lim)})` : k0(x.lim - x.owed)}</td>
               <td><span className={`cs-pill cs-${x.status}`}>{STATUS.find(([k]) => k === x.status)[1]}</span></td>
             </tr>
           ))}</tbody>
-          <tfoot><tr><td>Total ({list.length})</td><td /><td /><td className="num">{k0(tot(list, 'lim'))}</td><td className="num">{k0(tot(list, 'owed'))}</td>
-            <td className="num">{k0(tot(list, 'overdue'))}</td><td /><td /><td className="num">{k0(tot(list, 'lim') - tot(list, 'owed'))}</td><td /></tr></tfoot>
+          <tfoot><tr><td>Total ({list.length})</td><td /><td /><td className={`num${col('lim')}`}>{k0(tot(list, 'lim'))}</td><td className={`num${col('owed')}`}>{k0(tot(list, 'owed'))}</td>
+            <td className={`num${col('overdue')}`}>{k0(tot(list, 'overdue'))}</td><td /><td />
+            <td className={`num${col('room')}`}>{tot(list, 'lim') - tot(list, 'owed') < 0 ? `(${k0(tot(list, 'owed') - tot(list, 'lim'))})` : k0(tot(list, 'lim') - tot(list, 'owed'))}</td><td /></tr></tfoot>
         </table></div>
       )}
     </div>
