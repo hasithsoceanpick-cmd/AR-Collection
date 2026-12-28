@@ -2126,6 +2126,7 @@ th[aria-sort="ascending"] .fu-sort-mark, th[aria-sort="descending"] .fu-sort-mar
   body.print-week .wk-print-head span { margin-left: auto; font-size: 9pt; color: #555; }
   body.print-week .wk { max-width: none !important; zoom: 0.85; }
   body.print-week .wk-card, body.print-week .wk-live { break-inside: avoid; }
+  body.print-week .wk-live { display: none !important; }   /* 084: the live box stays on screen only */
   body.print-week .wk-sec h2 { break-after: avoid; }
   body.print-week .wk-cards { grid-template-columns: repeat(5, 1fr); }
   body.print-week a, body.print-week .link { color: inherit; text-decoration: none; }
@@ -2301,3 +2302,13 @@ a.db-pct { display: flex; }
 .db-drill-sum { margin: 0.6rem 0 0.3rem; }
 .db-unid-t { color: var(--red); font-weight: 600; }
 @media print { body.print-dash .db-drill-anchor { display: none; } }
+
+/* 084: My week — broken promises one line per customer, ▸ for the invoices */
+.wk-br-tools { display: flex; justify-content: flex-end; margin: -0.25rem 0 0.25rem; }
+.wk-broken .wk-tg { width: 2rem; padding-right: 0; }
+.wk-tg-btn { background: none; border: 1px solid var(--rule); border-radius: 4px; width: 1.6rem; height: 1.6rem; line-height: 1; cursor: pointer; color: var(--navy); font-size: 0.9rem; }
+.wk-tg-btn:hover, .wk-tg-btn:focus-visible { background: #EEF2FA; }
+.wk-broken tbody.open .wk-br-cust td { background: #F4F6FB; font-weight: 600; }
+.wk-broken .wk-br-inv td { font-size: 0.875rem; color: var(--muted); background: #FAFBFD; }
+.wk-broken .wk-br-inv td:nth-child(2) { padding-left: 1.25rem; color: var(--ink); }
+.wk-broken td.late { color: var(--red); font-weight: 600; }

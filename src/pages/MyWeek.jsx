@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { rpc } from '../lib/supabase';
 import { lkr } from '../lib/format';
+import { groupBroken, invoicesOf, owedOf } from '../lib/brokenPromises';
 
 // 076: the Monday digest, in the app. Sales see their own week (their customers + unassigned ones);
 // Finance and management see the team, or pick one salesperson. Figures are as at Monday morning and
-// stay fixed for the week; the "Right now" box is live.
+// stay fixed for the week; the "Right now" box is live, on screen only (not in the PDF or the Excel, 084).
 const n = (x) => Number(x ?? 0);
 const dmy = (iso) => { if (!iso) return ''; const [y, m, d] = String(iso).slice(0, 10).split('-'); return `${d}/${m}/${y}`; };
 const dm = (iso) => { if (!iso) return ''; const [, m, d] = String(iso).slice(0, 10).split('-'); return `${d}/${m}`; };
@@ -45,6 +46,57 @@ function Table({ cols, rows, empty, total }) {
 }
 
 const cust = (r) => <Link to={`/customer/${encodeURIComponent(r.customer_no)}`}>{r.name ?? r.customer_no}</Link>;
+
+// 084: broken promises, one line per customer; ▸ opens the customer's promises invoice by invoice
+function BrokenTable({ groups, total }) {
+  const [open, setOpen] = useState(() => new Set());
+  if (!groups.length) return <p className="muted small">No broken promises.</p>;
+  const toggle = (k) => setOpen((s) => { const t = new Set(s); if (t.has(k)) t.delete(k); else t.add(k); return t; });
+  const all = open.size === groups.length;
+  return (
+    <>
+      <div className="wk-br-tools"><button type="button" className="link small" onClick={() => setOpen(all ? new Set() : new Set(groups.map((g) => g.customer_no)))}>
+        {all ? 'Close all' : 'Open all'}</button></div>
+      <div className="table-wrap"><table className="wk-table wk-broken">
+        <thead><tr><th className="wk-tg" aria-label="Show the invoices" /><th>Customer</th><th className="num">Invoices</th><th>Oldest promise</th>
+          <th className="num">Promised</th><th className="num">Paid</th><th className="num">Still owed</th><th className="num">Days late</th></tr></thead>
+        {groups.map((g) => {
+          const isOpen = open.has(g.customer_no);
+          return (
+            <tbody key={g.customer_no} className={isOpen ? 'open' : ''}>
+              <tr className="wk-br-cust">
+                <td className="wk-tg"><button type="button" className="wk-tg-btn" aria-expanded={isOpen}
+                  aria-label={`${isOpen ? 'Hide' : 'Show'} ${g.name}'s promises by invoice`} onClick={() => toggle(g.customer_no)}>{isOpen ? '▾' : '▸'}</button></td>
+                <td>{cust(g)}<span className="muted small"> · {g.promises.length} promise{g.promises.length === 1 ? '' : 's'}</span></td>
+                <td className="num">{g.invoices ?? '–'}</td>
+                <td>{dmy(g.oldest)}</td>
+                <td className="num">{lkr(g.amount)}</td>
+                <td className="num">{lkr(g.paid)}</td>
+                <td className="num strong">{lkr(g.owed)}</td>
+                <td className="num late">{g.days_late}</td>
+              </tr>
+              {isOpen && g.promises.map((r) => (
+                <tr key={r.id} className="wk-br-inv">
+                  <td />
+                  <td colSpan="2">{invoicesOf(r).join(', ') || <span className="muted">No invoice given</span>}</td>
+                  <td>{dmy(r.promised_on)}</td>
+                  <td className="num">{lkr(r.amount)}</td>
+                  <td className="num">{lkr(r.paid)}</td>
+                  <td className="num">{lkr(owedOf(r))}</td>
+                  <td className="num">{r.days_late}</td>
+                </tr>
+              ))}
+            </tbody>
+          );
+        })}
+        <tfoot><tr><td /><td>Total ({groups.length} customer{groups.length === 1 ? '' : 's'})</td>
+          <td className="num">{groups.every((g) => g.invoices != null) ? groups.reduce((a, g) => a + g.invoices, 0) : ''}</td><td />
+          <td className="num">{lkr(groups.reduce((a, g) => a + g.amount, 0))}</td><td className="num">{lkr(groups.reduce((a, g) => a + g.paid, 0))}</td>
+          <td className="num">{lkr(total)}</td><td /></tr></tfoot>
+      </table></div>
+    </>
+  );
+}
 
 export default function MyWeek() {
   const [w, setW] = useState(null);
@@ -86,6 +138,7 @@ export default function MyWeek() {
   const live = w.live ?? {};
   const sum = (l, k) => l.reduce((a, r) => a + n(r[k]), 0);
   const brokenOwed = broken.reduce((a, r) => a + Math.max(0, n(r.amount) - n(r.paid)), 0);
+  const brokenBy = groupBroken(broken);
   const keptPct = n(lw.promises) ? Math.round((100 * n(lw.kept)) / n(lw.promises)) : null;
   const title = `${team ? 'Team week' : `${who} — week`} of ${dmy(w.week_start)}`;
   const thisWeek = w.week_start === mondayOf(w.today);
@@ -147,7 +200,7 @@ export default function MyWeek() {
         <Card title="Falling due this week" amount={sum(due, 'amount')} sub={plural(due.length, 'invoice')} />
         <Card title="Promises due this week" amount={sum(prom, 'amount')} sub={plural(prom.length, 'promise')} />
         <Card title="Promises broken" amount={brokenOwed} tone={broken.length ? 'red' : ''}
-          sub={broken.length ? `${plural(broken.length, 'promise')} past the date, still unpaid` : 'None — well done'} />
+          sub={broken.length ? `${plural(broken.length, 'promise')} · ${plural(brokenBy.length, 'customer')} past the date, still unpaid` : 'None — well done'} />
         <Card title="Last week" amount={lw.collected}
           sub={`collected · ${plural(n(lw.payments), 'payment')} (${dm(lw.from)}–${dm(lw.to)})`}>
           <span className="wk-chg flat">{n(lw.promises) ? `Promises kept ${lw.kept} of ${lw.promises} (${keptPct}%)` : 'No promises were due'}</span>
@@ -187,10 +240,8 @@ export default function MyWeek() {
       </div>
 
       <div className="wk-sec">
-        <h2>Promises broken <span className="muted small">past the promised date and not paid in full as at Monday</span></h2>
-        <Table rows={broken} empty="No broken promises." total={brokenOwed}
-          cols={[['Customer', cust], ['Promised on', (r) => dmy(r.promised_on)], ['Promised', (r) => lkr(r.amount), true],
-            ['Paid', (r) => lkr(r.paid), true], ['Still owed', (r) => lkr(Math.max(0, n(r.amount) - n(r.paid))), 'sum'], ['Days late', (r) => r.days_late, true]]} />
+        <h2>Promises broken <span className="muted small">past the promised date and not paid in full as at Monday · one line per customer, days late from the oldest promise</span></h2>
+        <BrokenTable groups={brokenBy} total={brokenOwed} />
       </div>
 
       <div className="wk-sec">
