@@ -2312,3 +2312,6 @@ a.db-pct { display: flex; }
 .wk-broken .wk-br-inv td { font-size: 0.875rem; color: var(--muted); background: #FAFBFD; }
 .wk-broken .wk-br-inv td:nth-child(2) { padding-left: 1.25rem; color: var(--ink); }
 .wk-broken td.late { color: var(--red); font-weight: 600; }
+/* 085: the email note under My week's tools */
+.wk-mailnote { margin: 0.25rem 0 0.5rem; }
+@media print { body.print-week .wk-mailnote { display: none !important; } }

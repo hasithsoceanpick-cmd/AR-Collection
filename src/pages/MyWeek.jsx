@@ -106,6 +106,8 @@ export default function MyWeek() {
   const [busy, setBusy] = useState(false);
   const [printedAt, setPrintedAt] = useState('');
   const dlRef = useRef(null);
+  const [mailNote, setMailNote] = useState(''); // 085
+  const [mailErr, setMailErr] = useState('');
 
   const load = useCallback(async () => {
     setError('');
@@ -156,6 +158,27 @@ export default function MyWeek() {
     document.title = `My week ${who} ${w.week_start}`;
     setTimeout(() => { window.print(); document.title = old; setTimeout(done, 1000); }, 150);
   };
+  // 085: the weekly email to the team — an Outlook draft with the Excel attached, or the text to paste
+  const email = async (how) => {
+    setBusy(true); setMailErr(''); setMailNote('');
+    try {
+      const e = await rpc('cc_week_email', { p_owner: owner || null, p_week: w.week_start });
+      const { emailBody, emlFile, saveBlob, copyEmail } = await import('../lib/weekEmail');
+      const body = emailBody(w, e, { thisWeek });
+      if (how === 'copy') {
+        await copyEmail(body);
+        setMailNote('The email text is copied: paste it into a new email.');
+      } else {
+        const { downloadWeek } = await import('../lib/weekExcel');
+        const att = await downloadWeek(w, who, { blob: true });
+        saveBlob(await emlFile({ ...body, attachment: att }), `AR weekly stats ${w.week_start}.eml`);
+        setMailNote('Open the downloaded file: Outlook shows the email ready to address and send, with the My week Excel attached.');
+      }
+    } catch (e) {
+      setMailErr(/cc_week_email/.test(e.message) ? 'The email needs the 085 update in the database.' : `Couldn't make the email: ${e.message}`);
+    }
+    setBusy(false);
+  };
   const excel = async () => {
     setBusy(true);
     try {
@@ -185,10 +208,15 @@ export default function MyWeek() {
                 <strong>Excel workbook</strong><span>The summary and every list, one sheet each</span></button>
               <button type="button" role="menuitem" onClick={() => { dlRef.current.open = false; printPdf(); }}>
                 <strong>PDF</strong><span>This page as it is on screen, to save as PDF</span></button>
+              <button type="button" role="menuitem" disabled={busy} onClick={() => { dlRef.current.open = false; email('eml'); }}>
+                <strong>Email to the team</strong><span>An Outlook email with this week&apos;s figures, the Excel attached</span></button>
+              <button type="button" role="menuitem" disabled={busy} onClick={() => { dlRef.current.open = false; email('copy'); }}>
+                <strong>Copy the email text</strong><span>The same email, to paste into a new one</span></button>
             </div>
           </details>
         </div>
       </div>
+      {(mailNote || mailErr) && <p className={`wk-mailnote ${mailErr ? 'error' : 'notice small'}`} role="status">{mailErr || mailNote}</p>}
       <div className="db-print-head wk-print-head" aria-hidden="true"><strong>Oceanpick (Pvt) Ltd</strong> · {title} <span>Printed {printedAt}</span></div>
       <p className="muted small wk-basis">{team ? 'All customers' : `${who}'s customers and customers with no owner`} · figures as at Monday {dmy(w.week_start)} morning, fixed for the week (Monday to Sunday {dm(w.week_start)}–{dm(w.week_end)}).</p>
 

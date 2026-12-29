@@ -6,7 +6,8 @@ const n = (x) => Number(x ?? 0);
 const dmy = (iso) => { if (!iso) return ''; const [y, m, d] = String(iso).slice(0, 10).split('-'); return `${d}/${m}/${y}`; };
 const day = (x) => (x ? String(x).slice(0, 10) : null);
 
-export async function downloadWeek(w, who) {
+// opts.blob: return { blob, name } (for the email's attachment) instead of downloading
+export async function downloadWeek(w, who, opts = {}) {
   const team = !w.owner;
   const sub = `${team ? 'All customers' : `${who}'s customers and customers with no owner`} · as at Monday ${dmy(w.week_start)} · week ${dmy(w.week_start)} to ${dmy(w.week_end)} · LKR`;
   const title = team ? 'Team week' : `My week — ${who}`;
@@ -69,5 +70,7 @@ export async function downloadWeek(w, who) {
     rows: (od.list ?? []).map((r) => [r.customer_no, r.name, ...(team ? [r.owner ?? 'Unassigned'] : []), n(r.invoices), n(r.oldest), n(r.amount)]) }));
 
   const safe = String(who).replace(/[^\w -]/g, '').trim() || 'week';
-  await writeXlsx(`My week ${safe} ${w.week_start}.xlsx`, sheets, { title, company: 'Oceanpick (Pvt) Ltd' });
+  const name = `My week ${safe} ${w.week_start}.xlsx`;
+  const blob = await writeXlsx(name, sheets, { title, company: 'Oceanpick (Pvt) Ltd', noDownload: !!opts.blob });
+  return opts.blob ? { blob, name, type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' } : null;
 }
