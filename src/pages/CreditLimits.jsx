@@ -5,7 +5,7 @@ import { lkr } from '../lib/format';
 import { dmy, dmyTime } from '../lib/followup';
 import { PALETTE } from '../lib/analysis';
 import { Lines } from '../components/Charts';
-import { STATUS, summarise, limitOf } from '../lib/creditSummary';
+import { STATUS, summarise, limitOf, GRADE_ORDER, gradeMeans } from '../lib/creditSummary';
 
 // 077: Credit limits — Finance Admins only. The calculator from "Credit Limit Calculator.xlsx", worked out on the
 // app's BC customer ledger: a recommended limit for every local customer, the workings for one, and approval.
@@ -594,12 +594,7 @@ function Workings({ no, asAt, trying, cfg, list, onBack, onPick, onSaved }) {
 // ---------------------------------------------------------------------------------------------------------------
 // By grade and Over limit, as in the workbook: the same customers as the Credit summary (an unpaid balance).
 const TYPE_PICK = ['All', 'Trade', 'Retail', 'One-off', 'No sales'];
-const GRADE_ORDER = ['A', 'B', 'C', 'D', 'New'];
 const sales12 = (r) => (r.months ?? []).reduce((a, v) => a + n(v), 0);
-function gradeMeans(g, c) {
-  return g === 'A' ? `Up to ${c.a_late} days late, with ${c.min_months_a}+ months of purchases` : g === 'B' ? `Up to ${c.b_late} days late (or an A-level payer with less history)`
-    : g === 'C' ? `Up to ${c.c_late} days late` : g === 'D' ? `More than ${c.c_late} days late` : 'No paid invoices yet';
-}
 const multOf = (g, c) => n(c[{ A: 'mult_a', B: 'mult_b', C: 'mult_c', D: 'mult_d', New: 'mult_new' }[g]]);
 const minus = (v) => (v < 0 ? `(${k0(-v)})` : k0(v));
 

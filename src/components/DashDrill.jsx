@@ -1,13 +1,15 @@
 import { Link } from 'react-router-dom';
 import { lkr, fmtDay, ref, personName } from '../lib/format';
 import { STATUS } from '../lib/creditSummary';
+import { GradePill } from './DashGrades';
 import { DRIVER_PARTS } from './DashDrivers';
 
 // "Where this comes from": the items behind a dashboard figure, with a total that is the figure clicked.
 //  cust — the overdue customers (AR follow-up), sorted by the column clicked;
 //  unid — the bank credits nobody has matched yet;
 //  week — what was collected in a week (bank credits and cash finance received), all / identified / not identified;
-//  credit — customers behind a Credit limits figure (for everyone but Finance Admins, who have the Credit limits page);
+//  credit — customers behind a Credit limits figure (for everyone but Finance Admins, who have the Credit limits page),
+//           or behind a Customer grades figure (grades = the grades to show, for everyone; 087);
 //  drv — cheques still with the drivers (for Management and Sales, whose Receipts list shows only their own).
 // fin: receipts and Reports open for finance only; others see the reference as it is.
 const n = (x) => Number(x ?? 0);
@@ -119,12 +121,15 @@ export default function DashDrill({ drill, f, items, error, onClose, onDrill, sh
   );
 }
 
-// The customers behind a Credit limits figure: g = category ('over' = both exceeded ones, '' = all who owe), s = sort.
+// The customers behind a Credit limits or Customer grades figure: g = category ('over' = both exceeded ones, '' = all who owe),
+// grades = only these payment grades (none = all), s = sort.
 const CREDIT_SORT = { owed: (x) => x.owed, lim: (x) => x.lim, over: (x) => x.owed - x.lim, room: (x) => x.lim - x.owed, overdue: (x) => x.overdue };
 function CreditList({ drill, all, head }) {
   const g = drill.g ?? '';
   const key = CREDIT_SORT[drill.s] ? drill.s : g === 'over' ? 'over' : 'owed';
+  const grades = drill.grades ?? [];
   const list = all.filter((x) => (g === 'over' ? x.status === 'nocredit' || x.status === 'exceeded' : g ? x.status === g : true))
+    .filter((x) => !grades.length || grades.includes(x.r.grade ?? 'New'))
     .sort((a, b) => CREDIT_SORT[key](b) - CREDIT_SORT[key](a) || String(a.r.name ?? '').localeCompare(String(b.r.name ?? '')));
   const tot = (k) => list.reduce((a, x) => a + n(x[k]), 0);
   const diff = tot('owed') - tot('lim');
@@ -136,7 +141,7 @@ function CreditList({ drill, all, head }) {
       {list.length === 0 ? <p className="muted">No customers here.</p> : (
         <div className="table-wrap flat">
           <table className="table db-drill-t">
-            <thead><tr><th>Customer ({list.length})</th><th>Category</th><th className={`num${on('owed')}`}>Owed</th><th className={`num${on('lim')}`}>Credit limit</th>
+            <thead><tr><th>Customer ({list.length})</th><th>Category</th><th>Grade</th><th className={`num${on('owed')}`}>Owed</th><th className={`num${on('lim')}`}>Credit limit</th>
               <th className={`num${on('over')}`}>Over / room left</th><th className={`num${on('overdue')}`}>Overdue</th></tr></thead>
             <tbody>{list.map((x) => {
               const over = x.owed - x.lim;
@@ -144,6 +149,7 @@ function CreditList({ drill, all, head }) {
                 <tr key={x.r.customer_no}>
                   <td><Link to={`/customer/${encodeURIComponent(x.r.customer_no)}`}>{x.r.name ?? x.r.customer_no}</Link><div className="muted small">{x.r.customer_no}</div></td>
                   <td><span className={`cs-pill cs-${x.status}`}>{label[x.status]}</span></td>
+                  <td><GradePill g={x.r.grade ?? 'New'} /></td>
                   <td className={`num${on('owed')}`}>{lkr(x.owed)}</td>
                   <td className={`num${on('lim')}`}>{lkr(x.lim)}<div className="muted small">{x.from}</div></td>
                   <td className={`num${on('over')} ${over > 0.005 ? 'dbc-bad' : 'dbc-ok'}`}>{over > 0.005 ? `${lkr(over)} over` : `${lkr(-over)} left`}</td>
@@ -151,7 +157,7 @@ function CreditList({ drill, all, head }) {
                 </tr>
               );
             })}</tbody>
-            <tfoot><tr><td colSpan="2">Total</td><td className={`num${on('owed')}`}>{lkr(tot('owed'))}</td><td className={`num${on('lim')}`}>{lkr(tot('lim'))}</td>
+            <tfoot><tr><td colSpan="3">Total</td><td className={`num${on('owed')}`}>{lkr(tot('owed'))}</td><td className={`num${on('lim')}`}>{lkr(tot('lim'))}</td>
               <td className={`num${on('over')}`}>{diff > 0.005 ? `${lkr(diff)} over` : `${lkr(-diff)} left`}</td><td className={`num${on('overdue')}`}>{lkr(tot('overdue'))}</td></tr></tfoot>
           </table>
         </div>

@@ -5,6 +5,7 @@ import { onWayGroups, itemRef, itemStatus } from '../components/DashOnWay';
 import { ref } from './format';
 import { KIND_LABEL } from './workflow';
 import { creditTotals } from '../components/DashCredit';
+import { gradeTotals, gradeMeans } from './creditSummary';
 
 const n = (x) => Number(x ?? 0);
 const pct = (a, b) => (b > 0 ? (100 * a) / b : null);
@@ -49,6 +50,8 @@ export async function downloadDashboard({ d, ar, more, ratio, drivers, onWay, up
   // credit limits (the Credit summary groups, worst first)
   const cr = credit?.all ? creditTotals(credit.all) : null;
   const crAsAt = credit?.data?.as_at;
+  const gr = credit?.all ? gradeTotals(credit.all) : null;
+  const gCfg = credit?.data?.settings ?? {};
 
   // money on its way
   const customers = new Set(rows.map((r) => r.customer_no));
@@ -84,6 +87,13 @@ export async function downloadDashboard({ d, ar, more, ratio, drivers, onWay, up
       ...cr.g.map((x) => ({ label: `${x.label} (${x.n} customer${x.n === 1 ? '' : 's'})`, amount: x.owed, pct: x.lim > 0 ? pct(x.owed, x.lim) : null, indent: true,
         basis: `Owed; % = of their credit limits, LKR ${Math.round(x.lim).toLocaleString('en-US')}. Overdue LKR ${Math.round(x.overdue).toLocaleString('en-US')}` })),
       { label: `Owed above the credit limits (${cr.overN} of ${cr.total} customers)`, amount: cr.overBy, strong: true, basis: 'Exceeded - no credit allowed and Exceeded: what they owe above their limits (see the Credit limits sheet)' },
+    ] }] : []),
+    // 087: the same customers by payment grade
+    ...(gr ? [{ title: `Customer grades (customers who owe, by how they pay, as at ${dmy(crAsAt)})`, lines: [
+      ...gr.map((x) => ({ label: `Grade ${x.g}: ${gradeMeans(x.g, gCfg)} (${x.n} customer${x.n === 1 ? '' : 's'})`, amount: x.owed, pct: pct(x.n, cr.total), indent: true,
+        basis: `Owed; % = of the ${cr.total} customers who owe. ${x.overN} over their limit${x.overN ? ` by LKR ${Math.round(x.overBy).toLocaleString('en-US')}` : ''}` })),
+      { label: `All customers who owe (${cr.total})`, amount: gr.reduce((a, x) => a + x.owed, 0), pct: cr.total ? 100 : null, strong: true,
+        basis: 'Grade = average days to pay against their terms over the last 12 months (Credit limits settings). Each customer\'s grade is on the Credit limits sheet' },
     ] }] : []),
     { title: 'Driver collections (cheques still with the drivers)', lines: [
       ...DRIVER_PARTS.map(([st, l]) => ({ label: l, amount: dTot[st].amount, pct: pct(dTot[st].amount, dTot.total), indent: true, basis: `${dTot[st].n} cheque collection(s)` })),

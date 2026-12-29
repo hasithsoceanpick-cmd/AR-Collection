@@ -2230,18 +2230,18 @@ th[aria-sort="ascending"] .fu-sort-mark, th[aria-sort="descending"] .fu-sort-mar
 .dbc-big > span:last-child { font-size: 0.8125rem; font-weight: 400; color: var(--muted); }
 .db-credit .db-pct strong { font-size: 1.9rem; }
 /* 081: one line per group, worst first */
-.dbc-table { width: 100%; border-collapse: collapse; margin: 0.25rem 0 0.6rem; font-variant-numeric: tabular-nums; }
-.dbc-table th { font-size: 0.75rem; font-weight: 700; color: var(--muted); text-align: left; padding: 0 0.6rem 0.4rem; border-bottom: 1px solid var(--rule); white-space: nowrap; }
-.dbc-table td { padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--rule); font-size: 0.9375rem; white-space: nowrap; }
-.dbc-table th:first-child, .dbc-table td:first-child { padding-left: 0; }
-.dbc-table th:last-child, .dbc-table td:last-child { padding-right: 0; }
-.dbc-table .num { text-align: right; }
-.dbc-table td.strong { font-weight: 700; color: var(--ink); }
-.dbc-table tbody tr { cursor: pointer; }
-.dbc-table tbody tr:hover td { background: #EEF2FA; }
-.dbc-table tfoot td { font-weight: 700; border-bottom: 0; border-top: 2px solid var(--ink); }
-.dbc-table td.dbc-bad { color: var(--red); font-weight: 700; }
-.dbc-table td.dbc-ok { color: var(--leaf-ink); font-weight: 700; }
+.dbc-table, .dbg-table { width: 100%; border-collapse: collapse; margin: 0.25rem 0 0.6rem; font-variant-numeric: tabular-nums; }
+.dbc-table th, .dbg-table th { font-size: 0.75rem; font-weight: 700; color: var(--muted); text-align: left; padding: 0 0.6rem 0.4rem; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+.dbc-table td, .dbg-table td { padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--rule); font-size: 0.9375rem; white-space: nowrap; }
+.dbc-table th:first-child, .dbc-table td:first-child, .dbg-table th:first-child, .dbg-table td:first-child { padding-left: 0; }
+.dbc-table th:last-child, .dbc-table td:last-child, .dbg-table th:last-child, .dbg-table td:last-child { padding-right: 0; }
+.dbc-table .num, .dbg-table .num { text-align: right; }
+.dbc-table td.strong, .dbg-table td.strong { font-weight: 700; color: var(--ink); }
+.dbc-table tbody tr, .dbg-table tbody tr { cursor: pointer; }
+.dbc-table tbody tr:hover td, .dbg-table tbody tr:hover td { background: #EEF2FA; }
+.dbc-table tfoot td, .dbg-table tfoot td { font-weight: 700; border-bottom: 0; border-top: 2px solid var(--ink); }
+.dbc-table td.dbc-bad, .dbg-table td.dbc-bad { color: var(--red); font-weight: 700; }
+.dbc-table td.dbc-ok, .dbg-table td.dbc-ok { color: var(--leaf-ink); font-weight: 700; }
 .dbc-cat { text-decoration: none; }
 .dbc-cat:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; border-radius: 999px; }
 .dbc-short, .dbc-sub { display: none; }
@@ -2249,11 +2249,11 @@ th[aria-sort="ascending"] .fu-sort-mark, th[aria-sort="descending"] .fu-sort-mar
   .dbc-long { display: none; }
   .dbc-short { display: inline; }
   .dbc-sub { display: block; font-size: 0.75rem; color: var(--muted); margin: 0.15rem 0 0 0.5rem; }
-  .dbc-table th:nth-child(2), .dbc-table td:nth-child(2), .dbc-table th:nth-child(4), .dbc-table td:nth-child(4),
-  .dbc-table th:nth-child(6), .dbc-table td:nth-child(6) { display: none; }
+  .db-credit .dbc-table th:nth-child(2), .db-credit .dbc-table td:nth-child(2), .db-credit .dbc-table th:nth-child(4), .db-credit .dbc-table td:nth-child(4),
+  .db-credit .dbc-table th:nth-child(6), .db-credit .dbc-table td:nth-child(6) { display: none; }
   .dbc-table td { font-size: 0.875rem; padding: 0.45rem 0.4rem; }
   .dbc-table .cs-pill { font-size: 0.75rem; }
-  .dbc-table tfoot td:first-child::after { content: " (" attr(data-n) ")"; }
+  .db-credit .dbc-table tfoot td:first-child::after { content: " (" attr(data-n) ")"; }
 }
 .dbc-foot { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.25rem 1rem; }
 @media print {
@@ -2321,3 +2321,30 @@ a.db-pct { display: flex; }
 button.db-pct.db-fig-btn, button.db-drv-fig.db-fig-btn { display: flex; }
 button.dbc-big.db-fig-btn { display: block; }
 .db-fig-btn:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+
+/* 087: Customer grades tile, beside Promises kept on time; the ratio tile moves to its own row below */
+.db-grades { max-width: none; margin-top: 1.25rem; border-top: 4px solid var(--sky-ink); }
+.db-grades .db-hero-head { margin-bottom: 0.5rem; }
+.db-grades .dbc-big small { font-size: 1.1rem; color: var(--muted); font-weight: 700; }
+.db-grades .db-pct strong { font-size: 1.9rem; }
+.dbg-table td:first-child { white-space: normal; }
+.dbg-g { display: flex; align-items: center; gap: 0.6rem; }
+.dbg-cat { flex: 0 0 auto; }
+.dbg-cat:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; border-radius: 6px; }
+.dbg-means { font-size: 0.8125rem; color: var(--muted); line-height: 1.3; }
+.db-drill-t .cl-grade { height: 1.35rem; min-width: 1.6rem; font-size: 0.8125rem; }
+
+@media (max-width: 600px) {
+  .dbg-table th:nth-child(3), .dbg-table td:nth-child(3) { display: none; }
+  .dbg-g { flex-wrap: wrap; gap: 0.2rem 0.45rem; }
+  .dbg-means { font-size: 0.75rem; }
+  .dbg-table td { font-size: 0.875rem; padding: 0.45rem 0.4rem; }
+  .db-grades .dbc-big, .db-grades .db-pct strong { font-size: 1.6rem; }
+}
+@media print {
+  body.print-dash .db-grades { break-before: page; page-break-before: always; }
+  body.print-dash .db-ratio { break-before: auto; page-break-before: auto; }
+  body.print-dash .db-grades .dbc-big, body.print-dash .db-grades .db-pct strong { font-size: 1.5rem; }
+  body.print-dash .dbg-table td { padding: 2.5pt 4pt; }
+  body.print-dash .db-grades > .muted { display: none; }
+}

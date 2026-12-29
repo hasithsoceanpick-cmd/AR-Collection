@@ -5,6 +5,7 @@ import { useAuth } from '../lib/auth';
 import DashDrivers from '../components/DashDrivers';
 import DashOnWay from '../components/DashOnWay';
 import DashCredit from '../components/DashCredit';
+import DashGrades from '../components/DashGrades';
 import DashDrill, { arFigures } from '../components/DashDrill';
 import { summarise } from '../lib/creditSummary';
 import { lkr, fmtDay } from '../lib/format';
@@ -531,6 +532,10 @@ export default function Dashboard() {
 
       <div className="db-grid db-grid2">
         <PromisesOnTime more={more} failed={moreFailed} />
+        <DashGrades data={credit?.data} all={credit?.all} error={creditError} onOpen={openDrill} />
+      </div>
+      {/* 087: the ratio has its own row, full width, since the grades sit beside the promises */}
+      <div className="db-grid db-grid2 db-grid3">
         <OverdueRatio r={ratio} failed={ratioFailed} />
       </div>
 
