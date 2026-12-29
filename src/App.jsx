@@ -116,7 +116,7 @@ function Gate() {
         <Route path="chat" element={<Chat />} />
         {role === 'finance' && isAdmin && <Route path="backup" element={<Backup />} />}
         {role === 'finance' && isAdmin && <Route path="admin" element={<AdminOverview />} />}
-        {role === 'finance' && isAdmin && <Route path="dashboard" element={<Dashboard />} />}
+        {['finance', 'sales', 'executive'].includes(role) && <Route path="dashboard" element={<Dashboard />} />}
         {role === 'finance' && isAdmin && <Route path="credit-limits" element={<CreditLimits />} />}
         {role === 'finance' && <Route path="photos" element={<Photos />} />}
         {role === 'finance' && <Route path="users" element={<Users />} />}

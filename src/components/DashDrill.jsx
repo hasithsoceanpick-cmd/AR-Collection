@@ -1,10 +1,15 @@
 import { Link } from 'react-router-dom';
-import { lkr, fmtDay } from '../lib/format';
+import { lkr, fmtDay, ref, personName } from '../lib/format';
+import { STATUS } from '../lib/creditSummary';
+import { DRIVER_PARTS } from './DashDrivers';
 
 // "Where this comes from": the items behind a dashboard figure, with a total that is the figure clicked.
 //  cust — the overdue customers (AR follow-up), sorted by the column clicked;
 //  unid — the bank credits nobody has matched yet;
-//  week — what was collected in a week (bank credits and cash finance received), all / identified / not identified.
+//  week — what was collected in a week (bank credits and cash finance received), all / identified / not identified;
+//  credit — customers behind a Credit limits figure (for everyone but Finance Admins, who have the Credit limits page);
+//  drv — cheques still with the drivers (for Management and Sales, whose Receipts list shows only their own).
+// fin: receipts and Reports open for finance only; others see the reference as it is.
 const n = (x) => Number(x ?? 0);
 
 // The Net receivable tile's figures, worked out the same way the tile does.
@@ -34,7 +39,7 @@ export function drillTitle(d, f, short) {
   return d.title;
 }
 
-export default function DashDrill({ drill, f, items, error, onClose, onDrill, short }) {
+export default function DashDrill({ drill, f, items, error, onClose, onDrill, short, credit, drivers, fin = true }) {
   if (!drill) return null;
   const head = (
     <div className="db-drill-head">
@@ -76,6 +81,8 @@ export default function DashDrill({ drill, f, items, error, onClose, onDrill, sh
       </div>
     );
   }
+  if (drill.kind === 'credit') return <CreditList drill={drill} all={credit ?? []} head={head} />;
+  if (drill.kind === 'drv') return <DriverList drill={drill} rows={drivers ?? []} head={head} fin={fin} />;
   if (error) return <div className="dash-tile db-drill" id="db-drill">{head}<p className="error">{error}</p></div>;
   if (!items) return <div className="dash-tile db-drill" id="db-drill">{head}<p className="muted small">Loading…</p></div>;
   const shown = drill.kind === 'week' && drill.k !== 'all'
@@ -95,7 +102,7 @@ export default function DashDrill({ drill, f, items, error, onClose, onDrill, sh
                 <td className="num strong">{lkr(x.amount)}</td>
                 {drill.kind === 'week' && (
                   <td>{x.k === 'unidentified' ? <span className="db-unid-t">Not identified yet</span>
-                    : x.collection_id ? <><Link to={`/c/${x.collection_id}`}>{x.ref ?? `#${x.collection_id}`}</Link>{x.customer ? ` · ${x.customer}` : ''}</>
+                    : x.collection_id ? <>{fin ? <Link to={`/c/${x.collection_id}`}>{x.ref ?? `#${x.collection_id}`}</Link> : x.ref ?? `#${x.collection_id}`}{x.customer ? ` · ${x.customer}` : ''}</>
                       : <>{LINK_KIND[x.link_kind] ?? (x.k === 'cash' ? 'Cash received' : 'Identified')}{x.tag_note ? ` · ${x.tag_note}` : ''}</>}</td>
                 )}
                 <td className="small">{[x.narration, x.reference, x.cheque_no && `Chq ${x.cheque_no}`].filter(Boolean).join(' · ') || (x.k === 'cash' ? 'Cash from a handover' : '—')}</td>
@@ -106,8 +113,83 @@ export default function DashDrill({ drill, f, items, error, onClose, onDrill, sh
         </div>
       )}
       {drill.kind === 'unid'
-        ? <p className="muted small">Bank credits on the statements in the app that nobody has matched to a customer yet. Once matched they move to money on its way. <Link to="/reports">Open Reports to identify them</Link></p>
+        ? <p className="muted small">Bank credits on the statements in the app that nobody has matched to a customer yet. Once matched they move to money on its way.{fin && <> <Link to="/reports">Open Reports to identify them</Link></>}</p>
         : <p className="muted small">Every bank credit on the statements in the app, identified or not, on the day it reached the bank, plus cash finance received from handovers. Credits tagged Internal transfer or Other are left out.</p>}
+    </div>
+  );
+}
+
+// The customers behind a Credit limits figure: g = category ('over' = both exceeded ones, '' = all who owe), s = sort.
+const CREDIT_SORT = { owed: (x) => x.owed, lim: (x) => x.lim, over: (x) => x.owed - x.lim, room: (x) => x.lim - x.owed, overdue: (x) => x.overdue };
+function CreditList({ drill, all, head }) {
+  const g = drill.g ?? '';
+  const key = CREDIT_SORT[drill.s] ? drill.s : g === 'over' ? 'over' : 'owed';
+  const list = all.filter((x) => (g === 'over' ? x.status === 'nocredit' || x.status === 'exceeded' : g ? x.status === g : true))
+    .sort((a, b) => CREDIT_SORT[key](b) - CREDIT_SORT[key](a) || String(a.r.name ?? '').localeCompare(String(b.r.name ?? '')));
+  const tot = (k) => list.reduce((a, x) => a + n(x[k]), 0);
+  const diff = tot('owed') - tot('lim');
+  const label = Object.fromEntries(STATUS);
+  const on = (k) => (k === key || (k === 'over' && key === 'room') ? ' on' : '');
+  return (
+    <div className="dash-tile db-drill" id="db-drill">
+      {head}
+      {list.length === 0 ? <p className="muted">No customers here.</p> : (
+        <div className="table-wrap flat">
+          <table className="table db-drill-t">
+            <thead><tr><th>Customer ({list.length})</th><th>Category</th><th className={`num${on('owed')}`}>Owed</th><th className={`num${on('lim')}`}>Credit limit</th>
+              <th className={`num${on('over')}`}>Over / room left</th><th className={`num${on('overdue')}`}>Overdue</th></tr></thead>
+            <tbody>{list.map((x) => {
+              const over = x.owed - x.lim;
+              return (
+                <tr key={x.r.customer_no}>
+                  <td><Link to={`/customer/${encodeURIComponent(x.r.customer_no)}`}>{x.r.name ?? x.r.customer_no}</Link><div className="muted small">{x.r.customer_no}</div></td>
+                  <td><span className={`cs-pill cs-${x.status}`}>{label[x.status]}</span></td>
+                  <td className={`num${on('owed')}`}>{lkr(x.owed)}</td>
+                  <td className={`num${on('lim')}`}>{lkr(x.lim)}<div className="muted small">{x.from}</div></td>
+                  <td className={`num${on('over')} ${over > 0.005 ? 'dbc-bad' : 'dbc-ok'}`}>{over > 0.005 ? `${lkr(over)} over` : `${lkr(-over)} left`}</td>
+                  <td className={`num${on('overdue')}`}>{x.overdue > 0.005 ? lkr(x.overdue) : '–'}</td>
+                </tr>
+              );
+            })}</tbody>
+            <tfoot><tr><td colSpan="2">Total</td><td className={`num${on('owed')}`}>{lkr(tot('owed'))}</td><td className={`num${on('lim')}`}>{lkr(tot('lim'))}</td>
+              <td className={`num${on('over')}`}>{diff > 0.005 ? `${lkr(diff)} over` : `${lkr(-diff)} left`}</td><td className={`num${on('overdue')}`}>{lkr(tot('overdue'))}</td></tr></tfoot>
+          </table>
+        </div>
+      )}
+      <p className="muted small">Customers who owe, against their credit limit: the limit approved in the app, otherwise the recommended one. Click a customer for their invoices.</p>
+    </div>
+  );
+}
+
+// The cheques still with the drivers, for the figure clicked (statuses), oldest first.
+function DriverList({ drill, rows, head, fin }) {
+  const part = Object.fromEntries(DRIVER_PARTS.map(([st, l]) => [st, l]));
+  const list = rows.filter((c) => (drill.statuses ?? []).includes(c.status))
+    .sort((a, b) => String(a.collection_date ?? a.created_at ?? '').localeCompare(String(b.collection_date ?? b.created_at ?? '')) || n(a.id) - n(b.id));
+  const amt = (c) => n(c.collected_amount ?? c.expected_amount);
+  const total = list.reduce((a, c) => a + amt(c), 0);
+  return (
+    <div className="dash-tile db-drill" id="db-drill">
+      {head}
+      {list.length === 0 ? <p className="muted">Nothing here.</p> : (
+        <div className="table-wrap flat">
+          <table className="table db-drill-t">
+            <thead><tr><th>Receipt</th><th>Customer</th><th>Driver</th><th>Where it is</th><th>Collection date</th><th className="num">Amount</th></tr></thead>
+            <tbody>{list.map((c) => (
+              <tr key={c.id}>
+                <td>{fin ? <Link to={`/c/${c.id}`}>{ref(c.id)}</Link> : ref(c.id)}</td>
+                <td>{c.customer_no ? <Link to={`/customer/${encodeURIComponent(c.customer_no)}`}>{c.customer_name ?? c.customer_no}</Link> : c.customer_name ?? '—'}</td>
+                <td>{c.driver_id ? personName(c.driver) : 'No driver'}</td>
+                <td>{part[c.status] ?? c.status}</td>
+                <td>{fmtDay(c.collection_date ?? c.created_at)}</td>
+                <td className="num strong">{lkr(amt(c))}</td>
+              </tr>
+            ))}</tbody>
+            <tfoot><tr><td colSpan="5">Total ({list.length})</td><td className="num">{lkr(total)}</td></tr></tfoot>
+          </table>
+        </div>
+      )}
+      <p className="muted small">Cheque collections still with the drivers: to collect, collected and not handed in yet, or received by finance for the driver to bank.</p>
     </div>
   );
 }

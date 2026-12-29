@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { rpc, db, COLLECTION_SELECT } from '../lib/supabase';
+import { useAuth } from '../lib/auth';
 import DashDrivers from '../components/DashDrivers';
 import DashOnWay from '../components/DashOnWay';
 import DashCredit from '../components/DashCredit';
@@ -9,7 +10,7 @@ import { summarise } from '../lib/creditSummary';
 import { lkr, fmtDay } from '../lib/format';
 import { BASIS, BasisSwitch, usePromiseBasis } from '../components/PromiseBasis';
 
-// Finance Admins: the net receivable (overdue less money not identified yet), this week's collections against the average of the last 13 full Monday–Sunday weeks
+// Finance, Management and Sales (086; Finance Admins only before), the whole company's figures: the net receivable (overdue less money not identified yet), this week's collections against the average of the last 13 full Monday–Sunday weeks
 // (rolling forward every Monday), and each of those weeks, split identified / not identified yet.
 const n = (x) => Number(x ?? 0);
 const pct = (a, b) => (b > 0 ? Math.round((100 * a) / b) : null);
@@ -40,13 +41,13 @@ const ago = (x) => {
 
 // The last time each Business Central file reached the app, by whom and from which file, as the pages they're uploaded on.
 const UPLOAD_GROUPS = [
-  ['sales', 'Customers page', 'Sales upload these (Finance can too)', '/customers'],
-  ['finance', 'Business Central tab', 'Finance upload these', '/bc-check'],
+  ['sales', 'Customers page', 'Sales upload these (Finance can too)', '/customers', ['finance', 'sales']],
+  ['finance', 'Business Central tab', 'Finance upload these', '/bc-check', ['finance', 'executive']],
   ['cards', 'PayHere and merchant statements', 'Finance upload these', null],
 ];
 const UPLOAD_LINK = { ph_payments: '/payhere', ph_payouts: '/payhere', merchant: '/merchant' };
 const UPLOAD_NOTE = { history: 'The same upload as Detailed Customer Ledger Entries on the Business Central tab.', cust_ledger: 'The same upload as Customer ledger history on the Customers page.' };
-function BcUploads() {
+function BcUploads({ role }) {
   const [rows, setRows] = useState(null);
   const [error, setError] = useState('');
   useEffect(() => { rpc('cc_bc_upload_dates').then((r) => setRows(r ?? [])).catch((e) => setError(e.message)); }, []);
@@ -55,9 +56,9 @@ function BcUploads() {
   return (
     <div className="dash-tile db-uploads">
       <h2>Latest uploads</h2>
-      {UPLOAD_GROUPS.filter(([team]) => rows.some((r) => r.team === team)).map(([team, page, who, to]) => (
+      {UPLOAD_GROUPS.filter(([team]) => rows.some((r) => r.team === team)).map(([team, page, who, to, can]) => (
         <div key={team}>
-          <h3 className="db-up-team">{to ? <Link to={to}>{page}</Link> : page} <span className="db-up-who">· {who}</span></h3>
+          <h3 className="db-up-team">{to && (can ?? []).includes(role) ? <Link to={to}>{page}</Link> : page} <span className="db-up-who">· {who}</span></h3>
           <table className="db-up-table">
             <thead><tr><th scope="col">File</th><th scope="col">Last uploaded</th><th scope="col">By</th><th scope="col">From</th></tr></thead>
             <tbody>{rows.filter((r) => r.team === team).map((r) => (
@@ -356,6 +357,11 @@ function OverdueRatio({ r, failed }) {
 }
 
 export default function Dashboard() {
+  // Finance (admin or not), Management and Sales see the same figures; links go only to pages the role can open:
+  // receipts, Reports and the cheque lists for finance, the Credit limits page for Finance Admins (others get the list here)
+  const { role, isAdmin } = useAuth();
+  const fin = role === 'finance';
+  const canCredit = fin && isAdmin;
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
   const [showWeeks, setShowWeeks] = useState(() => { try { return localStorage.getItem(SHOW_KEY) === '1'; } catch { return false; } });
@@ -368,7 +374,10 @@ export default function Dashboard() {
   const [ratio, setRatio] = useState(null);
   const [ratioFailed, setRatioFailed] = useState(false);
   useEffect(() => { rpc('cc_dashboard').then(setD).catch((e) => setError(e.message)); }, []);
-  useEffect(() => { rpc('cc_ar_worklist', { p_as_at: null }).then(setAr).catch(() => setAr({ rows: [] })); }, []);
+  // the overdue customers, every owner's (086); before the 086 SQL, AR follow-up's own list
+  useEffect(() => {
+    rpc('cc_dashboard_ar').catch(() => rpc('cc_ar_worklist', { p_as_at: null })).then(setAr).catch(() => setAr({ rows: [] }));
+  }, []);
   useEffect(() => { rpc('cc_dashboard_ratio').then((x) => { if (x) setRatio(x); else setRatioFailed(true); }).catch(() => setRatioFailed(true)); }, []);
   useEffect(() => { rpc('cc_dashboard_more').then((m) => { if (m) setMore(m); else setMoreFailed(true); }).catch(() => setMoreFailed(true)); }, []);
   // credit limits: the Credit summary groups (as on Credit limits → Credit summary)
@@ -383,8 +392,10 @@ export default function Dashboard() {
   const [drivers, setDrivers] = useState(null);
   const [driversError, setDriversError] = useState('');
   useEffect(() => {
-    db.from('collections').select(COLLECTION_SELECT).eq('kind', 'cheque').in('status', ['assigned', 'collected', 'received']).order('created_at')
-      .then(({ data, error: e }) => { if (e) setDriversError(e.message); else setDrivers(data ?? []); });
+    // every driver's (086); before the 086 SQL, straight from the receipts
+    rpc('cc_dashboard_drivers').then((x) => setDrivers(x ?? [])).catch(() =>
+      db.from('collections').select(COLLECTION_SELECT).eq('kind', 'cheque').in('status', ['assigned', 'collected', 'received']).order('created_at')
+        .then(({ data, error: e }) => { if (e) setDriversError(e.message); else setDrivers(data ?? []); }));
   }, []);
   // money on its way, item by item (loaded when asked for)
   const [onWayItems, setOnWayItems] = useState(null);
@@ -402,7 +413,7 @@ export default function Dashboard() {
   const drillRef = useRef(null);
   const openDrill = useCallback((x) => {
     setDrill(x); setDrillItems(null); setDrillError('');
-    if (x.kind !== 'cust') {
+    if (!['cust', 'credit', 'drv'].includes(x.kind)) {
       rpc('cc_dashboard_items', x.kind === 'unid' ? { p_kind: 'unidentified' } : { p_kind: 'collected', p_from: x.from ?? null, p_to: x.to ?? null })
         .then((items) => setDrillItems(items ?? []))
         .catch((e) => setDrillError(e.message.includes('cc_dashboard_items') ? 'This list shows once the 083 update has been run in the database.' : e.message));
@@ -469,7 +480,7 @@ export default function Dashboard() {
         </div></div>
       {xl.error && <p className="error small">{xl.error}</p>}
       <div className="db-print-head" aria-hidden="true"><strong>Oceanpick (Pvt) Ltd</strong> · Collections dashboard <span>As at {printedAt}</span></div>
-      {showUploads && <BcUploads />}
+      {showUploads && <BcUploads role={role} />}
 
       <div className="db-grid">
       <Receivables w={ar} more={more} showWay={showWay} onDrill={openDrill}
@@ -501,17 +512,18 @@ export default function Dashboard() {
         </ul>
         <p className="muted small">Average of the last 13 full weeks, {range(d.from, d.to)}; it moves forward every Monday.</p>
       </div>
-      <DashDrivers rows={drivers} error={driversError} short={short} />
+      <DashDrivers rows={drivers} error={driversError} short={short} onOpen={fin ? null : openDrill} />
       </div>
-      <DashCredit data={credit?.data} all={credit?.all} error={creditError} />
+      <DashCredit data={credit?.data} all={credit?.all} error={creditError} onOpen={canCredit ? null : openDrill} />
       </div>
       </div>
       <div ref={drillRef} className="db-drill-anchor">
-        <DashDrill drill={drill} f={arFigures(ar, more)} items={drillItems} error={drillError} onClose={() => setDrill(null)} onDrill={openDrill} short={short} />
+        <DashDrill drill={drill} f={arFigures(ar, more)} items={drillItems} error={drillError} onClose={() => setDrill(null)} onDrill={openDrill} short={short}
+          credit={credit?.all} drivers={drivers} fin={fin} />
       </div>
       {showWay && ar && (
         <div className="dash-tile db-onway-tile" ref={wayRef}>
-          <DashOnWay items={onWayItems} error={onWayError} customers={new Set((ar.rows ?? []).map((r) => r.customer_no))}
+          <DashOnWay items={onWayItems} error={onWayError} customers={new Set((ar.rows ?? []).map((r) => r.customer_no))} fin={fin}
             tileTotal={(ar.rows ?? []).reduce((a, r) => a + n(r.on_way), 0)} />
           <button type="button" className="btn small" onClick={() => setShowWay(false)}>Hide</button>
         </div>

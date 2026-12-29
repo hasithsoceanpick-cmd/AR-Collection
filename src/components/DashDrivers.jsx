@@ -46,27 +46,32 @@ export const listLink = (statuses, title, driver) => {
   return `/collections?${p.toString()}`;
 };
 
-// The dashboard tile: the total still with the drivers, to collect and to deposit. Each figure opens its receipts.
+// The dashboard tile: the total still with the drivers, to collect and to deposit. Each figure opens its receipts:
+// for finance the Receipts list; with onOpen (Management and Sales, 086) the cheques in a list on the dashboard.
 // (The driver-by-driver detail is in the Excel download.)
-export default function DashDrivers({ rows, error, short }) {
+export default function DashDrivers({ rows, error, short, onOpen }) {
   if (error) return <div className="dash-tile db-drv"><p className="error small">Couldn&apos;t load the driver collections: {error}</p></div>;
   if (!rows) return <div className="dash-tile db-drv"><p className="muted small">Loading driver collections…</p></div>;
   const { tot } = driverSummary(rows);
   const all = DRIVER_PARTS.map(([st]) => st);
   const toDeposit = { n: tot.collected.n + tot.received.n, amount: tot.collected.amount + tot.received.amount };
+  // a link to the Receipts list, or a button that opens the list on the dashboard
+  const Go = ({ statuses, title, className, tip, children }) => (onOpen
+    ? <button type="button" className={`${className} db-fig-btn`} title={tip} onClick={() => onOpen({ kind: 'drv', statuses, title: `${title} LKR ${short(rows.filter((c) => statuses.includes(c.status)).reduce((a, c) => a + Number(c.collected_amount ?? c.expected_amount ?? 0), 0))}` })}>{children}</button>
+    : <Link className={className} to={listLink(statuses, title)} title={tip}>{children}</Link>);
   return (
     <div className="dash-tile db-drv">
       <div className="db-hero-head">
         <div>
           <p className="dash-label">Driver collections <span className="muted small">(cheques still with the drivers)</span></p>
-          <Link className="db-big db-link" to={listLink(all, 'Cheques with drivers')} title={`LKR ${lkr(tot.total)} · ${tot.n} cheque collection${tot.n === 1 ? '' : 's'}`}>
-            <span className="dash-cur">LKR</span> {short(tot.total)}</Link>
+          <Go className="db-big db-link" statuses={all} title="Cheques with drivers" tip={`LKR ${lkr(tot.total)} · ${tot.n} cheque collection${tot.n === 1 ? '' : 's'}`}>
+            <span className="dash-cur">LKR</span> {short(tot.total)}</Go>
         </div>
         <div className="db-drv-split">
-          <Link to={listLink(['assigned'], 'Cheques to collect')} className="db-drv-fig collect">
-            <strong title={`LKR ${lkr(tot.assigned.amount)}`}>{short(tot.assigned.amount)}</strong><span>to collect · {tot.assigned.n}</span></Link>
-          <Link to={listLink(['collected', 'received'], 'Cheques to deposit')} className="db-drv-fig deposit">
-            <strong title={`LKR ${lkr(toDeposit.amount)}`}>{short(toDeposit.amount)}</strong><span>to deposit · {toDeposit.n}</span></Link>
+          <Go statuses={['assigned']} title="Cheques to collect" className="db-drv-fig collect">
+            <strong title={`LKR ${lkr(tot.assigned.amount)}`}>{short(tot.assigned.amount)}</strong><span>to collect · {tot.assigned.n}</span></Go>
+          <Go statuses={['collected', 'received']} title="Cheques to deposit" className="db-drv-fig deposit">
+            <strong title={`LKR ${lkr(toDeposit.amount)}`}>{short(toDeposit.amount)}</strong><span>to deposit · {toDeposit.n}</span></Go>
         </div>
       </div>
     </div>

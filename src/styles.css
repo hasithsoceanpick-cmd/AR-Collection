@@ -2315,3 +2315,9 @@ a.db-pct { display: flex; }
 /* 085: the email note under My week's tools */
 .wk-mailnote { margin: 0.25rem 0 0.5rem; }
 @media print { body.print-week .wk-mailnote { display: none !important; } }
+/* 086: Management and Sales open dashboard lists in place; these buttons look like the links finance gets.
+   :where() keeps the reset weaker than each figure's own class, which sets its size and layout. */
+:where(.db-fig-btn) { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; text-align: inherit; cursor: pointer; }
+button.db-pct.db-fig-btn, button.db-drv-fig.db-fig-btn { display: flex; }
+button.dbc-big.db-fig-btn { display: block; }
+.db-fig-btn:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }

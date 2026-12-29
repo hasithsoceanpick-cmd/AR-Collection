@@ -18,6 +18,7 @@ const ROLE_LABEL = { sales: 'Sales', driver: 'Driver', finance: 'Finance', execu
 export function navLinks(role, isAdmin = false) {
   const s = role === 'sales', f = role === 'finance', d = role === 'driver';
   if (role === 'executive') return [
+    { to: '/dashboard', label: 'Dashboard', main: true },
     { to: '/', label: 'Overview', end: true, main: true },
     { to: '/collections', label: 'Collections', main: true },
     { to: '/reports', label: 'Reports', main: true },
@@ -33,6 +34,7 @@ export function navLinks(role, isAdmin = false) {
     { to: '/account', label: 'Account' },
   ];
   return [
+    ...(s ? [{ to: '/dashboard', label: 'Dashboard', main: true }] : []),
     { to: '/', label: 'Collections', end: true, main: true },
     ...(f && isAdmin ? [{ to: '/admin', label: 'Admin overview' }] : []),
     ...(s || f ? [{ to: '/new', label: 'New collection', main: true }, { to: '/transfer', label: 'Record transfer' }, { to: '/card', label: 'Record card payment' },

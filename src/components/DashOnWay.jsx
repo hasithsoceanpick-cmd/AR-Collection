@@ -21,7 +21,8 @@ export function onWayGroups(items, customers) {
   }).filter((g) => g.list.length);
 }
 
-export default function DashOnWay({ items, error, customers, tileTotal }) {
+// fin: receipts open for finance; for Management and Sales the reference is shown as it is
+export default function DashOnWay({ items, error, customers, tileTotal, fin = true }) {
   if (error) return <p className="error small">Couldn&apos;t load the breakdown: {error}</p>;
   if (!items) return <p className="muted small">Loading the breakdown…</p>;
   const groups = onWayGroups(items, customers);
@@ -42,7 +43,7 @@ export default function DashOnWay({ items, error, customers, tileTotal }) {
               <thead><tr><th scope="col">Ref</th><th scope="col">Date</th><th scope="col">Customer</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col">BC document</th><th scope="col" className="num">LKR</th></tr></thead>
               <tbody>{g.list.map((w) => (
                 <tr key={`${w.src}-${w.id}-${w.customer_no}`}>
-                  <td>{w.src === 'payhere' ? <Link to="/payhere">{itemRef(w)}</Link> : <Link to={`/c/${w.id}`}>{itemRef(w)}</Link>}</td>
+                  <td>{w.src === 'payhere' ? <Link to="/payhere">{itemRef(w)}</Link> : fin ? <Link to={`/c/${w.id}`}>{itemRef(w)}</Link> : itemRef(w)}</td>
                   <td>{w.at ? fmtDay(String(w.at).slice(0, 10)) : ''}</td>
                   <td><Link to={`/customer/${encodeURIComponent(w.customer_no)}`}>{w.customer_name}</Link> <span className="muted small">{w.customer_no}</span></td>
                   <td>{w.src === 'payhere' ? 'PayHere' : KIND_LABEL[w.kind] ?? w.kind}</td>
