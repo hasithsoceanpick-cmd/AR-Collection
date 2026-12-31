@@ -2348,3 +2348,7 @@ button.dbc-big.db-fig-btn { display: block; }
   body.print-dash .dbg-table td { padding: 2.5pt 4pt; }
   body.print-dash .db-grades > .muted { display: none; }
 }
+
+/* 088: full backup progress */
+.fb-progress progress { width: 100%; height: 0.6rem; accent-color: var(--navy); }
+.full-backup { border-left: 4px solid var(--navy); }
